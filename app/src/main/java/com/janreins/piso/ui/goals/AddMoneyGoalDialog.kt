@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.janreins.piso.data.models.Account
 import com.janreins.piso.data.models.forPicker
 import com.janreins.piso.data.models.Goal
+import com.janreins.piso.data.models.savedAmount
 import com.janreins.piso.ui.components.DateField
 import com.janreins.piso.util.CurrencyUtil
 
@@ -57,7 +58,7 @@ fun AddMoneyGoalDialog(
     var accountDropdownExpanded by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    val remainingNeeded = kotlin.math.max(0.0, goal.targetAmount - goal.currentAmount)
+    val remainingNeeded = kotlin.math.max(0.0, goal.targetAmount - goal.savedAmount())
 
     AlertDialog(
         onDismissRequest = onDismiss,

@@ -384,7 +384,7 @@ data class BackupData(
     }
 }
 
-private enum class MoneyBound { ANY, ZERO_OR_MORE, MORE_THAN_ZERO }
+private enum class MoneyBound { ANY, MORE_THAN_ZERO }
 
 /**
  * Rounds every amount to centavos and refuses values that aren't real numbers, or that are
@@ -400,9 +400,6 @@ fun BackupData.withValidMoney(): BackupData {
         val rounded = CurrencyUtil.roundCents(value)
         when (bound) {
             MoneyBound.ANY -> Unit
-            MoneyBound.ZERO_OR_MORE -> if (rounded < 0.0) {
-                throw IllegalArgumentException("Can't restore this backup: $what can't be negative.")
-            }
             MoneyBound.MORE_THAN_ZERO -> if (rounded <= 0.0) {
                 throw IllegalArgumentException("Can't restore this backup: $what must be more than zero.")
             }
@@ -420,7 +417,7 @@ fun BackupData.withValidMoney(): BackupData {
         goals = goals.map {
             it.copy(
                 targetAmount = money(it.targetAmount, "a goal target", MoneyBound.MORE_THAN_ZERO),
-                currentAmount = money(it.currentAmount, "a goal's saved amount", MoneyBound.ZERO_OR_MORE)
+                currentAmount = money(it.currentAmount, "a goal's saved amount", MoneyBound.ANY)
             )
         },
         debts = debts.map {

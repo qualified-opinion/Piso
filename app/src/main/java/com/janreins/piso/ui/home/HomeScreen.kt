@@ -61,6 +61,7 @@ import com.janreins.piso.ui.theme.TealPrimary
 import com.janreins.piso.ui.theme.OnIncomeGreen
 import com.janreins.piso.ui.theme.OnExpenseRed
 import com.janreins.piso.data.models.amountOwed
+import com.janreins.piso.data.models.savedAmount
 import com.janreins.piso.util.CurrencyUtil
 import com.janreins.piso.util.DateUtil
 
@@ -606,7 +607,7 @@ fun HomeScreen(
                     Spacer(modifier = Modifier.height(10.dp))
                     activeGoals.take(3).forEachIndexed { index, goal ->
                         if (index > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                        val fraction = if (goal.targetAmount > 0) (goal.currentAmount / goal.targetAmount).toFloat() else 0f
+                        val fraction = if (goal.targetAmount > 0) (goal.savedAmount() / goal.targetAmount).toFloat() else 0f
                         Column {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -620,7 +621,7 @@ fun HomeScreen(
                                     modifier = Modifier.weight(1f).padding(end = 12.dp)
                                 )
                                 Text(
-                                    text = "${CurrencyUtil.formatPeso(goal.currentAmount)} / ${CurrencyUtil.formatPeso(goal.targetAmount)}",
+                                    text = "${CurrencyUtil.formatPeso(goal.savedAmount())} / ${CurrencyUtil.formatPeso(goal.targetAmount)}",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold
                                 )

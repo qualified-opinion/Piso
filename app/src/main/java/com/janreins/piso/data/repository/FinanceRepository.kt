@@ -20,7 +20,10 @@ import com.janreins.piso.data.models.amountOwed
 import com.janreins.piso.data.models.isCardPurchase
 import com.janreins.piso.data.models.isInvestmentBuy
 import com.janreins.piso.data.models.isInvestmentSale
+import com.janreins.piso.data.models.isTargetReached
+import com.janreins.piso.data.models.savedAmount
 import com.janreins.piso.data.models.shownValue
+import com.janreins.piso.data.models.withCompletionFrom
 import com.janreins.piso.data.models.withValidMoney
 import com.janreins.piso.util.CurrencyUtil
 import com.janreins.piso.util.CurrencyUtil.roundCents
@@ -367,8 +370,10 @@ class FinanceRepository(
             val goal = goalDao.getGoalById(tx.goalId)
             if (goal != null) {
                 val direction = if (tx.goalFlow == "IN") 1.0 else -1.0
-                val newAmount = roundCents(max(0.0, goal.currentAmount + sign * direction * amount))
-                goalDao.updateGoal(goal.copy(currentAmount = newAmount, isCompleted = newAmount >= goal.targetAmount))
+                // Not floored, for the same reason as a debt: deleting the money added and the
+                // money taken out has to end on the right amount in either order.
+                val newAmount = roundCents(goal.currentAmount + sign * direction * amount)
+                goalDao.updateGoal(goal.copy(currentAmount = newAmount).withCompletionFrom(goal))
             }
         }
     }
@@ -390,7 +395,7 @@ class FinanceRepository(
             } else {
                 roundCents(max(0.0, normalized.currentAmount))
             }
-            goalDao.updateGoal(normalized.copy(currentAmount = current, isCompleted = current >= normalized.targetAmount))
+            goalDao.updateGoal(normalized.copy(currentAmount = current).withCompletionFrom(stored))
         }
     }
     suspend fun setGoalCompleted(goalId: Long, done: Boolean) = goalDao.setGoalCompleted(goalId, done)
@@ -447,7 +452,7 @@ class FinanceRepository(
             )
             applyTransactionBalance(tx)
             transactionDao.insertTransaction(tx)
-            goalDao.getGoalById(goalId)?.isCompleted == true
+            goalDao.getGoalById(goalId)?.isTargetReached == true
         }
     }
 
@@ -468,7 +473,7 @@ class FinanceRepository(
     ): Double {
         return database.withTransaction {
             val goal = goalDao.getGoalById(goalId) ?: return@withTransaction 0.0
-            val applied = roundCents(minOf(amount, goal.currentAmount))
+            val applied = roundCents(minOf(amount, goal.savedAmount()))
             if (applied <= 0.0) return@withTransaction 0.0
             val goalAccount = goal.accountId?.takeIf { accountDao.getAccountById(it) != null }
             val destination = toAccountId?.takeIf { accountDao.getAccountById(it) != null }

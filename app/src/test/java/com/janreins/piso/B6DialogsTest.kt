@@ -172,4 +172,28 @@ class B6DialogsTest {
         compose.onNodeWithTag("goal_save_button").performClick()
         compose.runOnIdle { assertEquals(250.0, requireNotNull(seenCurrent), 0.0) }
     }
+
+    @Test
+    fun goalDialogShowsAnOverdrawnGoalAsZero() {
+        var seenCurrent: Double? = null
+        var savedCurrent: Double? = null
+        compose.setContent {
+            MaterialTheme {
+                GoalDialog(
+                    initialGoal = Goal(id = 2, name = "Phone", targetAmount = 1000.0, currentAmount = -250.0),
+                    accounts = emptyList(),
+                    onDismiss = {},
+                    onSave = { goal, seen ->
+                        savedCurrent = goal.currentAmount
+                        seenCurrent = seen
+                    }
+                )
+            }
+        }
+        compose.onNodeWithTag("goal_save_button").performClick()
+        compose.runOnIdle {
+            assertEquals(0.0, requireNotNull(seenCurrent), 0.0)
+            assertEquals(0.0, requireNotNull(savedCurrent), 0.0)
+        }
+    }
 }

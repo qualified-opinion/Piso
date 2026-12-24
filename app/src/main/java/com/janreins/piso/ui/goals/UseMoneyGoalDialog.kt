@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.janreins.piso.data.models.Account
 import com.janreins.piso.data.models.forPicker
 import com.janreins.piso.data.models.Goal
+import com.janreins.piso.data.models.savedAmount
 import com.janreins.piso.ui.components.DateField
 import com.janreins.piso.util.CurrencyUtil
 
@@ -72,7 +73,7 @@ fun UseMoneyGoalDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "Saved so far: ${CurrencyUtil.formatPeso(goal.currentAmount)}",
+                    text = "Saved so far: ${CurrencyUtil.formatPeso(goal.savedAmount())}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -168,8 +169,8 @@ fun UseMoneyGoalDialog(
                         errorMessage = "Please enter an amount greater than 0."
                         return@Button
                     }
-                    if (parsed - goal.currentAmount > 0.005) {
-                        errorMessage = "You can use up to the ${CurrencyUtil.formatPeso(goal.currentAmount)} saved."
+                    if (parsed - goal.savedAmount() > 0.005) {
+                        errorMessage = "You can use up to the ${CurrencyUtil.formatPeso(goal.savedAmount())} saved."
                         return@Button
                     }
                     onConfirmUse(parsed, selectedAccountId, dateMillis)
