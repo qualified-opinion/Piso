@@ -87,8 +87,9 @@ fun ActivityScreen(
     val selectedMonthKey = uiState.selectedMonthKey
     val activityFilter = uiState.activityFilter
 
-    var showAddDialog by remember { mutableStateOf(false) }
-    var transactionToEdit by remember { mutableStateOf<Transaction?>(null) }
+    // Saveable, so an open form comes back after Piso locks or the phone rotates.
+    var showAddDialog by rememberSaveable { mutableStateOf(false) }
+    var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var transactionToDelete by remember { mutableStateOf<Transaction?>(null) }
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -357,7 +358,7 @@ fun ActivityScreen(
                                         // A purchase whose card was deleted. Opening it would charge an account.
                                         viewModel.showMessage("To change this, delete it here and add it again")
                                     } else {
-                                        transactionToEdit = tx
+                                        editingId = tx.id
                                     }
                                 }
                             ) {
@@ -495,6 +496,7 @@ fun ActivityScreen(
     if (showAddDialog) {
         TransactionDialog(
             accounts = accounts,
+            transactions = transactions,
             categories = categories,
             subcategories = subcategories,
             onAddCategory = { name, kind, onComplete ->
@@ -516,6 +518,10 @@ fun ActivityScreen(
     }
 
     // --- Edit Transaction Dialog ---
+    // Found again by id: right after the app restarts the list takes a moment to load.
+    val transactionToEdit = remember(editingId, transactions) {
+        editingId?.let { id -> transactions.firstOrNull { it.id == id } }
+    }
     transactionToEdit?.let { currentTx ->
         TransactionDialog(
             initialTransaction = currentTx,
@@ -532,10 +538,10 @@ fun ActivityScreen(
                     if (success) onComplete(name.trim()) else error?.let(viewModel::showMessage)
                 }
             },
-            onDismiss = { transactionToEdit = null },
+            onDismiss = { editingId = null },
             onSave = { updatedTx ->
                 viewModel.updateTransaction(currentTx, updatedTx)
-                transactionToEdit = null
+                editingId = null
             }
         )
     }
