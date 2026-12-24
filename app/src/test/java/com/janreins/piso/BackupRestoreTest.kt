@@ -608,6 +608,7 @@ class BackupRestoreTest {
         val overdraft = fixture("Overdraft").let { data ->
             data.copy(
                 accounts = data.accounts.map { it.copy(balance = -25.50) },
+                goals = data.goals.map { it.copy(currentAmount = -7.5) },
                 debts = data.debts.map { it.copy(remainingAmount = -10.0) },
                 investments = data.investments.map { it.copy(currentValue = -1.25) }
             )
@@ -615,6 +616,7 @@ class BackupRestoreTest {
         assertTrue(repository.importBackup(overdraft))
         val stored = snapshot()
         assertEquals(-25.50, stored.accounts.single().balance, 0.0)
+        assertEquals(-7.5, stored.goals.single().currentAmount, 0.0)
         assertEquals(-10.0, stored.debts.single().remainingAmount, 0.0)
         assertEquals(-1.25, stored.investments.single().currentValue, 0.0)
     }
@@ -639,7 +641,7 @@ class BackupRestoreTest {
         }
         val notAllowed = listOf(
             prior.copy(transactions = prior.transactions.map { it.copy(amount = -5.0) }) to "must be more than zero",
-            prior.copy(goals = prior.goals.map { it.copy(currentAmount = -0.01) }) to "can't be negative",
+            prior.copy(goals = prior.goals.map { it.copy(targetAmount = 0.0) }) to "must be more than zero",
             prior.copy(debts = prior.debts.map { it.copy(originalAmount = -1.0) }) to "must be more than zero"
         )
         notAllowed.forEach { (bad, message) ->

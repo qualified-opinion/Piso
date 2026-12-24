@@ -12,6 +12,7 @@ import com.janreins.piso.data.models.Investment
 import com.janreins.piso.data.models.Transaction
 import com.janreins.piso.data.models.UserCategory
 import com.janreins.piso.data.models.UserSubcategory
+import com.janreins.piso.data.models.savedAmount
 import com.janreins.piso.data.repository.BackupSafety
 import com.janreins.piso.data.repository.FinanceRepository
 import org.junit.Rule
@@ -750,5 +751,67 @@ class FinanceRepositoryTest {
         val edited = database.goalDao().getGoalById(goalId)!!
         assertEquals(50.0, edited.currentAmount, 0.0)
         assertFalse(edited.isCompleted)
+    }
+
+    // --- Goal amounts (P27, P28) ---
+
+    private suspend fun goal(id: Long) = database.goalDao().getGoalById(id)!!
+
+    @Test
+    fun deletingTheAddThenTheTakeOutLeavesNoPhantomSavings() = runBlocking {
+        val goalId = repository.insertGoal(Goal(name = "Trip", targetAmount = 5000.0))
+        repository.addMoneyToGoal(goalId, 1000.0, null)
+        repository.withdrawFromGoal(goalId, 1000.0, null)
+        val entries = repository.allTransactions.first()
+
+        repository.deleteTransaction(entries.single { it.goalFlow == "IN" })
+        assertEquals(0.0, goal(goalId).savedAmount(), 0.0)
+        assertEquals(0.0, repository.withdrawFromGoal(goalId, 50.0, null), 0.0)
+
+        repository.deleteTransaction(entries.single { it.goalFlow == "OUT" })
+        assertEquals(0.0, goal(goalId).currentAmount, 0.0)
+    }
+
+    @Test
+    fun deletingGoalEntriesInEitherOrderRestoresTheStartingAmount() = runBlocking {
+        for (first in listOf("IN", "OUT")) {
+            val goalId = repository.insertGoal(Goal(name = "Trip $first", targetAmount = 5000.0, currentAmount = 200.0))
+            repository.addMoneyToGoal(goalId, 1000.0, null)
+            repository.withdrawFromGoal(goalId, 1100.0, null)
+            val entries = repository.allTransactions.first().filter { it.goalId == goalId }
+
+            repository.deleteTransaction(entries.single { it.goalFlow == first })
+            repository.deleteTransaction(entries.single { it.goalFlow != first })
+
+            assertEquals(200.0, goal(goalId).currentAmount, 0.0)
+        }
+    }
+
+    @Test
+    fun aGoalMarkedCompletedByHandStaysCompleted() = runBlocking {
+        val goalId = repository.insertGoal(Goal(name = "Phone", targetAmount = 1000.0, currentAmount = 600.0))
+        repository.setGoalCompleted(goalId, true)
+
+        // Renaming it, using the money and adding a little more don't cross the target
+        repository.updateGoal(goal(goalId).copy(name = "New phone", isCompleted = false), seenCurrent = 600.0)
+        assertTrue(goal(goalId).isCompleted)
+        repository.withdrawFromGoal(goalId, 600.0, null)
+        assertTrue(goal(goalId).isCompleted)
+        assertFalse(repository.addMoneyToGoal(goalId, 50.0, null))
+        assertTrue(goal(goalId).isCompleted)
+    }
+
+    @Test
+    fun aGoalReopenedByHandStaysOpenUntilItReachesItsTargetAgain() = runBlocking {
+        val goalId = repository.insertGoal(Goal(name = "Phone", targetAmount = 1000.0))
+        repository.addMoneyToGoal(goalId, 1000.0, null)
+        repository.setGoalCompleted(goalId, false)
+
+        repository.addMoneyToGoal(goalId, 100.0, null)
+        assertFalse(goal(goalId).isCompleted)
+
+        repository.withdrawFromGoal(goalId, 500.0, null)
+        assertTrue(repository.addMoneyToGoal(goalId, 500.0, null))
+        assertTrue(goal(goalId).isCompleted)
     }
 }

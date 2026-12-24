@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.janreins.piso.data.models.Goal
+import com.janreins.piso.data.models.savedAmount
 import com.janreins.piso.ui.components.ConfirmDialog
 import com.janreins.piso.ui.components.PisoCard
 import com.janreins.piso.ui.components.PisoEmptyState
@@ -76,7 +77,7 @@ fun GoalsScreen(
     }
 
     val totalSavedInGoals = remember(goals) {
-        goals.sumOf { it.currentAmount }
+        goals.sumOf { it.savedAmount() }
     }
 
     Scaffold(
@@ -164,7 +165,7 @@ fun GoalsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(goals, key = { it.id }) { goal ->
-                        val fraction = if (goal.targetAmount > 0) (goal.currentAmount / goal.targetAmount).toFloat() else 0f
+                        val fraction = if (goal.targetAmount > 0) (goal.savedAmount() / goal.targetAmount).toFloat() else 0f
                         val accountName = goal.accountId?.let { accountsMap[it]?.name }
 
                         PisoCard(
@@ -237,7 +238,7 @@ fun GoalsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "${CurrencyUtil.formatPeso(goal.currentAmount)} of ${CurrencyUtil.formatPeso(goal.targetAmount)}",
+                                    text = "${CurrencyUtil.formatPeso(goal.savedAmount())} of ${CurrencyUtil.formatPeso(goal.targetAmount)}",
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
                                 )
                                 Text(
@@ -255,6 +256,18 @@ fun GoalsScreen(
                                 showLabel = false,
                                 customColor = if (goal.isCompleted) IncomeGreen else TealPrimary
                             )
+
+                            // Only after an "add" was deleted while the money taken out stayed.
+                            if (goal.currentAmount < 0.0) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "${CurrencyUtil.formatPeso(-goal.currentAmount)} more was taken out than added. " +
+                                        "Check this goal's entries in Activity.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.testTag("goal_overdrawn_note")
+                                )
+                            }
 
                             if (goal.isCompleted) {
                                 Spacer(modifier = Modifier.height(8.dp))
@@ -297,7 +310,7 @@ fun GoalsScreen(
                                     Text("Add money", fontSize = 14.sp)
                                 }
 
-                                if (goal.currentAmount > 0.0) {
+                                if (goal.savedAmount() > 0.0) {
                                     OutlinedButton(
                                         onClick = { goalToUseMoney = goal },
                                         modifier = Modifier

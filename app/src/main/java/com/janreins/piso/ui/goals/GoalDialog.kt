@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.janreins.piso.data.models.Account
 import com.janreins.piso.data.models.forPicker
 import com.janreins.piso.data.models.Goal
+import com.janreins.piso.data.models.savedAmount
 import com.janreins.piso.util.CurrencyUtil
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -46,7 +47,7 @@ fun GoalDialog(
         mutableStateOf(if (initialGoal != null) CurrencyUtil.formatInputAmount(initialGoal.targetAmount) else "")
     }
     var currentText by remember {
-        mutableStateOf(if (initialGoal != null) CurrencyUtil.formatInputAmount(initialGoal.currentAmount) else "")
+        mutableStateOf(if (initialGoal != null) CurrencyUtil.formatInputAmount(initialGoal.savedAmount()) else "")
     }
     val pickerAccounts = remember(accounts) { accounts.forPicker(initialGoal?.accountId) }
     var selectedAccountId by remember {
@@ -200,7 +201,7 @@ fun GoalDialog(
                     )
                     // seenCurrent is the saved amount shown when the dialog opened, so a
                     // contribution that landed since then isn't overwritten if it wasn't edited.
-                    onSave(goal, initialGoal?.currentAmount)
+                    onSave(goal, initialGoal?.savedAmount())
                 },
                 modifier = Modifier.testTag("goal_save_button"),
                 shape = RoundedCornerShape(10.dp)
