@@ -66,4 +66,16 @@ class ActivitySearchTest {
         assertEquals(listOf(1L), ids(query = "transfer", filter = "TRANSFER"))
         assertEquals(emptyList<Long>(), ids(query = "food", filter = "INCOME"))
     }
+
+    @Test
+    fun anAmountIsFoundHoweverItsTyped() {
+        for (query in listOf("30000", "30,000", "₱30,000", "₱ 30,000.00", "30000.00")) {
+            assertEquals(query, listOf(2L), ids(query = query))
+        }
+        // ".00" is only looked at once a decimal point is typed
+        assertEquals(listOf(2L, 1L), ids(query = "000"))
+        assertEquals(listOf(5L), ids(query = "250.0"))
+        // A comma in words isn't an amount
+        assertEquals(emptyList<Long>(), ids(query = "food, 250"))
+    }
 }

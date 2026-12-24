@@ -54,7 +54,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.janreins.piso.data.models.CARD_PAYMENT_CATEGORY
 import com.janreins.piso.data.models.isCardPurchase
 import com.janreins.piso.data.models.Transaction
 import com.janreins.piso.ui.components.ConfirmDialog
@@ -72,6 +71,7 @@ import com.janreins.piso.ui.theme.OnIncomeGreen
 import com.janreins.piso.ui.theme.OnExpenseRed
 import com.janreins.piso.util.CurrencyUtil
 import com.janreins.piso.util.DateUtil
+import java.util.Locale
 
 @Composable
 fun ActivityScreen(
@@ -402,28 +402,7 @@ fun ActivityScreen(
                                         Spacer(modifier = Modifier.width(12.dp))
                                         Column {
                                             Text(
-                                                text = if (tx.type == "TRANSFER") {
-                                                    if (isGoalTransfer) {
-                                                        // Goal contributions: money set aside or moved to the goal's account
-                                                        val label = if (tx.goalFlow == "OUT") "From savings" else "Savings"
-                                                        if (accountName != null && toAccountName != null && tx.accountId != tx.transferToId) {
-                                                            "$label: $accountName → $toAccountName"
-                                                        } else {
-                                                            label
-                                                        }
-                                                    } else if (tx.investmentId != null) {
-                                                        if (tx.transferToId != null) "Investment sold" else "Investment bought"
-                                                    } else if (tx.debtId != null) {
-                                                        // A payment to a card whose purchases are recorded
-                                                        tx.category.ifBlank { CARD_PAYMENT_CATEGORY }
-                                                    } else if (accountName != null && toAccountName != null) {
-                                                        "$accountName → $toAccountName"
-                                                    } else {
-                                                        "Transfer"
-                                                    }
-                                                } else {
-                                                    tx.category.ifBlank { tx.type }
-                                                },
+                                                text = entryTitle(tx, accountName, toAccountName),
                                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
                                             )
                                             // An adjustment that adds money only has the "to" side filled in
@@ -586,7 +565,8 @@ private fun MonthTotal(
 /**
  * The transactions Activity lists: those of [monthKey] (or of every month when searching with
  * [allMonths] on), of the chosen type [filter], matching [query] in the category, subcategory,
- * note, either account name or the amount. Keeps the newest-first order it is given.
+ * note, either account name or the amount, typed plain or as it's shown ("1500", "₱1,500.00").
+ * Keeps the newest-first order it is given.
  */
 internal fun filterActivity(
     transactions: List<Transaction>,
@@ -598,6 +578,9 @@ internal fun filterActivity(
 ): List<Transaction> {
     val trimmed = query.trim()
     val everyMonth = allMonths && trimmed.isNotEmpty()
+    // The query as a bare number, when that's all it is
+    val number = trimmed.filterNot { it == '₱' || it == ',' || it.isWhitespace() }
+        .takeIf { text -> text.any { it.isDigit() } && text.all { it.isDigit() || it == '.' } }
     return transactions.filter { tx ->
         val inMonth = everyMonth || DateUtil.getMonthKey(tx.dateMillis) == monthKey
         val matchesType = when (filter) {
@@ -609,9 +592,13 @@ internal fun filterActivity(
             tx.subcategory,
             tx.note,
             tx.accountId?.let { accountNames[it] },
-            tx.transferToId?.let { accountNames[it] },
-            CurrencyUtil.formatInputAmount(tx.amount)
-        ).any { it.contains(trimmed, ignoreCase = true) }
+            tx.transferToId?.let { accountNames[it] }
+        ).any { it.contains(trimmed, ignoreCase = true) } || (number != null && amountMatches(tx.amount, number))
         inMonth && matchesType && matchesSearch
     }
 }
+
+private fun amountMatches(amount: Double, number: String): Boolean =
+    CurrencyUtil.formatInputAmount(amount).contains(number) ||
+        // Whole amounts are shown with ".00", so that has to be found too
+        ('.' in number && String.format(Locale.US, "%.2f", amount).contains(number))
