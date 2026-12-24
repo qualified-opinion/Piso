@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.janreins.piso.data.local.BACKUP_SNOOZE_DAYS
 import com.janreins.piso.data.local.daysSince
+import com.janreins.piso.ui.activity.entryTitle
 import com.janreins.piso.ui.components.PisoCard
 import com.janreins.piso.ui.components.ProgressBarWithPercent
 import com.janreins.piso.ui.recurring.DueRecurringCard
@@ -81,6 +82,8 @@ fun HomeScreen(
     val spendingBreakdown = uiState.currentMonthSpendingBreakdown
     // Archived accounts are left off the home card; their balances still count in net worth.
     val accounts = remember(uiState.accounts) { uiState.accounts.filter { !it.isArchived } }
+    // Archived ones included: a recent entry can still use one
+    val accountNames = remember(uiState.accounts) { uiState.accounts.associate { it.id to it.name } }
     val budgets = uiState.budgets
     val activeGoals = uiState.activeGoals
     val openDebts = uiState.openDebts
@@ -787,12 +790,11 @@ fun HomeScreen(
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column {
                                     Text(
-                                        text = when {
-                                            tx.type == "TRANSFER" && (tx.goalId != null || tx.goalFlow != null) -> "Savings"
-                                            tx.type == "TRANSFER" -> "Transfer"
-                                            tx.type == "ADJUSTMENT" -> tx.category.ifBlank { "Balance adjustment" }
-                                            else -> tx.category.ifBlank { tx.type }
-                                        },
+                                        text = entryTitle(
+                                            tx,
+                                            accountName = tx.accountId?.let { accountNames[it] },
+                                            toAccountName = tx.transferToId?.let { accountNames[it] }
+                                        ),
                                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
                                     )
                                     Text(
