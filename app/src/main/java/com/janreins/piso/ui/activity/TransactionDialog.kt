@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +66,7 @@ fun TransactionDialog(
     initialTransaction: Transaction? = null,
     preselectedType: String = "EXPENSE",
     accounts: List<Account>,
+    transactions: List<Transaction> = emptyList(),
     categories: List<UserCategory> = emptyList(),
     subcategories: List<UserSubcategory> = emptyList(),
     onAddCategory: ((name: String, kind: String, onComplete: (String) -> Unit) -> Unit)? = null,
@@ -72,10 +74,12 @@ fun TransactionDialog(
     onDismiss: () -> Unit,
     onSave: (Transaction) -> Unit
 ) {
-    var type by remember {
+    // What Jan has typed or picked is saveable, so it's still here after Piso locks or the phone
+    // rotates. Open menus and error messages aren't.
+    var type by rememberSaveable {
         mutableStateOf(initialTransaction?.type ?: preselectedType)
     }
-    var amountText by remember {
+    var amountText by rememberSaveable {
         mutableStateOf(if (initialTransaction != null) CurrencyUtil.formatInputAmount(initialTransaction.amount) else "")
     }
 
@@ -96,7 +100,7 @@ fun TransactionDialog(
 
     // Not keyed on the category list: a quick-added category makes the list re-emit, which
     // previously reset the selection back to the default.
-    var category by remember { mutableStateOf(defaultCategoryFor(type)) }
+    var category by rememberSaveable { mutableStateOf(defaultCategoryFor(type)) }
 
     val availableSubcategories = remember(subcategories, category, type) {
         subcategories.filter {
@@ -106,17 +110,17 @@ fun TransactionDialog(
         }.map { it.name }
     }
 
-    var subcategory by remember(category) {
+    var subcategory by rememberSaveable(category) {
         val initialSub = initialTransaction?.subcategory ?: ""
         val initialParent = initialTransaction?.category ?: ""
         val value = if (category.equals(initialParent, ignoreCase = true)) initialSub else ""
         mutableStateOf(value)
     }
 
-    var note by remember {
+    var note by rememberSaveable {
         mutableStateOf(initialTransaction?.note ?: "")
     }
-    var dateMillis by remember {
+    var dateMillis by rememberSaveable {
         mutableLongStateOf(initialTransaction?.dateMillis ?: System.currentTimeMillis())
     }
 
@@ -129,11 +133,30 @@ fun TransactionDialog(
     val keepsNoAccount = initialTransaction != null &&
         initialTransaction.type == "EXPENSE" &&
         initialTransaction.accountId == null
-    var selectedAccountId by remember {
-        mutableStateOf(if (keepsNoAccount) null else initialTransaction?.accountId ?: pickerAccounts.firstOrNull()?.id)
+    // A new entry starts with the account used last for its type.
+    val starting = remember { startingAccounts(type, transactions, pickerAccounts) }
+    var selectedAccountId by rememberSaveable {
+        mutableStateOf(if (keepsNoAccount) null else initialTransaction?.accountId ?: starting.fromId)
     }
-    var transferToAccountId by remember {
-        mutableStateOf(initialTransaction?.transferToId ?: pickerAccounts.getOrNull(1)?.id ?: pickerAccounts.firstOrNull()?.id)
+    var transferToAccountId by rememberSaveable {
+        mutableStateOf(
+            if (initialTransaction == null) starting.toId
+            else initialTransaction.transferToId ?: otherAccount(selectedAccountId, pickerAccounts)
+        )
+    }
+    var accountPicked by rememberSaveable { mutableStateOf(initialTransaction != null) }
+
+    /** Moves the accounts to the ones last used for [newType], unless Jan already picked one. */
+    fun useStartingAccounts(newType: String) {
+        if (accountPicked) {
+            if (transferToAccountId == selectedAccountId) {
+                transferToAccountId = otherAccount(selectedAccountId, pickerAccounts)
+            }
+            return
+        }
+        val next = startingAccounts(newType, transactions, pickerAccounts)
+        selectedAccountId = next.fromId
+        transferToAccountId = next.toId
     }
 
     var categoryDropdownExpanded by remember { mutableStateOf(false) }
@@ -175,6 +198,7 @@ fun TransactionDialog(
                                     type = typeKey
                                     category = defaultCategoryFor(typeKey)
                                     subcategory = ""
+                                    if (!keepsNoAccount) useStartingAccounts(typeKey)
                                 }
                             },
                             label = { Text(label) },
@@ -384,6 +408,7 @@ fun TransactionDialog(
                                     text = { Text("${acc.name} (${CurrencyUtil.formatPeso(acc.balance)})") },
                                     onClick = {
                                         selectedAccountId = acc.id
+                                        accountPicked = true
                                         accountDropdownExpanded = false
                                     }
                                 )
@@ -420,6 +445,7 @@ fun TransactionDialog(
                                         text = { Text("${acc.name} (${CurrencyUtil.formatPeso(acc.balance)})") },
                                         onClick = {
                                             transferToAccountId = acc.id
+                                            accountPicked = true
                                             transferToDropdownExpanded = false
                                         }
                                     )

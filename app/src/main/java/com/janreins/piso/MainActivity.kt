@@ -43,6 +43,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,6 +89,8 @@ import com.janreins.piso.util.DateUtil
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.merge
 
+private const val MAIN_APP_STATE = "main_app"
+
 class MainActivity : ComponentActivity() {
 
     private val appViewModel: AppViewModel by viewModels()
@@ -108,6 +112,8 @@ class MainActivity : ComponentActivity() {
                     snackbarHostState.showSnackbar(message)
                 }
             }
+            // Keeps the open form and what was typed in it while the Lock screen replaces the app.
+            val mainAppState = rememberSaveableStateHolder()
             val showMainApp = userProfile.displayName.isNotBlank() && !(userProfile.hasPin && isAppLocked)
 
             PisoTheme(themeMode = userProfile.themeMode) {
@@ -115,6 +121,8 @@ class MainActivity : ComponentActivity() {
                     when {
                         // 1. First Launch Welcome (No profile created yet)
                         userProfile.displayName.isBlank() -> {
+                            // Also reached after a reset: nothing typed before it may come back.
+                            LaunchedEffect(Unit) { mainAppState.removeState(MAIN_APP_STATE) }
                             WelcomeScreen(
                                 onStartUsingPiso = { name, pin ->
                                     appViewModel.createProfile(name, pin)
@@ -150,7 +158,9 @@ class MainActivity : ComponentActivity() {
 
                         // 3. Main Piso Application (Unlocked)
                         else -> {
-                            PisoApp(appViewModel = appViewModel, snackbarHostState = snackbarHostState)
+                            mainAppState.SaveableStateProvider(MAIN_APP_STATE) {
+                                PisoApp(appViewModel = appViewModel, snackbarHostState = snackbarHostState)
+                            }
                         }
                     }
                     if (!showMainApp) {
@@ -234,7 +244,7 @@ fun PisoApp(
     val subcategories = activityState.subcategories
 
     // Quick Add Transaction Modal from Home
-    var quickAddType by remember { mutableStateOf<String?>(null) }
+    var quickAddType by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Handle back button press
     BackHandler(enabled = moreSubScreen != null || currentTab != MainTab.HOME) {
@@ -407,6 +417,7 @@ fun PisoApp(
         TransactionDialog(
             preselectedType = type,
             accounts = accounts,
+            transactions = activityState.transactions,
             categories = categories,
             subcategories = subcategories,
             onAddCategory = { name, kind, onComplete ->
