@@ -93,6 +93,7 @@ import com.janreins.piso.ui.theme.TealPrimary
 import com.janreins.piso.ui.theme.OnTealPrimary
 import com.janreins.piso.util.FingerprintAuth
 import com.janreins.piso.util.FingerprintOutcome
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -174,7 +175,8 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 16.dp)
+                .testTag("settings_screen_content"),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // --- Section 1: Offline Account Profile ---
@@ -947,6 +949,18 @@ fun SettingsScreen(
         var errorMsg by remember { mutableStateOf<String?>(null) }
         var isPinError by remember { mutableStateOf(false) }
         var showWeakWarning by remember { mutableStateOf(false) }
+        var lockoutSecondsRemaining by remember { mutableIntStateOf(viewModel.getLockoutRemainingSeconds()) }
+
+        LaunchedEffect(lockoutSecondsRemaining) {
+            if (lockoutSecondsRemaining > 0) {
+                delay(1000L)
+                lockoutSecondsRemaining = viewModel.getLockoutRemainingSeconds()
+                if (lockoutSecondsRemaining == 0) {
+                    errorMsg = null
+                    isPinError = false
+                }
+            }
+        }
 
         if (showWeakWarning) {
             AlertDialog(
@@ -1032,7 +1046,14 @@ fun SettingsScreen(
                         isError = isPinError
                     )
 
-                    if (errorMsg != null) {
+                    if (lockoutSecondsRemaining > 0) {
+                        Text(
+                            text = pinLockoutWaitMessage(lockoutSecondsRemaining),
+                            color = ExpenseRed,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.testTag("change_pin_lockout_wait")
+                        )
+                    } else if (errorMsg != null) {
                         Text(
                             text = errorMsg!!,
                             color = ExpenseRed,
@@ -1043,6 +1064,7 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     PinKeypad(
+                        isEnabled = lockoutSecondsRemaining == 0,
                         onDigitClick = { digit ->
                             when (changePinStep) {
                                 1 -> {
@@ -1051,15 +1073,24 @@ fun SettingsScreen(
                                         errorMsg = null
                                         currentPin += digit
                                         if (currentPin.length == 6) {
-                                            // Check current PIN
-                                            val valid = viewModel.verifyPin(currentPin)
-                                            if (valid) {
-                                                changePinStep = 2
-                                                newPin = ""
-                                            } else {
+                                            val remaining = viewModel.getLockoutRemainingSeconds()
+                                            if (remaining > 0) {
+                                                lockoutSecondsRemaining = remaining
                                                 isPinError = true
-                                                errorMsg = "Incorrect current PIN."
+                                                errorMsg = pinLockoutWaitMessage(remaining)
                                                 currentPin = ""
+                                            } else {
+                                                // Check current PIN
+                                                val valid = viewModel.verifyPin(currentPin)
+                                                if (valid) {
+                                                    changePinStep = 2
+                                                    newPin = ""
+                                                } else {
+                                                    isPinError = true
+                                                    errorMsg = "Incorrect current PIN."
+                                                    currentPin = ""
+                                                    lockoutSecondsRemaining = viewModel.getLockoutRemainingSeconds()
+                                                }
                                             }
                                         }
                                     }
@@ -1143,6 +1174,18 @@ fun SettingsScreen(
         var currentPin by remember { mutableStateOf("") }
         var errorMsg by remember { mutableStateOf<String?>(null) }
         var isPinError by remember { mutableStateOf(false) }
+        var lockoutSecondsRemaining by remember { mutableIntStateOf(viewModel.getLockoutRemainingSeconds()) }
+
+        LaunchedEffect(lockoutSecondsRemaining) {
+            if (lockoutSecondsRemaining > 0) {
+                delay(1000L)
+                lockoutSecondsRemaining = viewModel.getLockoutRemainingSeconds()
+                if (lockoutSecondsRemaining == 0) {
+                    errorMsg = null
+                    isPinError = false
+                }
+            }
+        }
 
         AlertDialog(
             onDismissRequest = { showRemovePinDialog = false },
@@ -1165,7 +1208,14 @@ fun SettingsScreen(
                         isError = isPinError
                     )
 
-                    if (errorMsg != null) {
+                    if (lockoutSecondsRemaining > 0) {
+                        Text(
+                            text = pinLockoutWaitMessage(lockoutSecondsRemaining),
+                            color = ExpenseRed,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.testTag("remove_pin_lockout_wait")
+                        )
+                    } else if (errorMsg != null) {
                         Text(
                             text = errorMsg!!,
                             color = ExpenseRed,
@@ -1176,19 +1226,29 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     PinKeypad(
+                        isEnabled = lockoutSecondsRemaining == 0,
                         onDigitClick = { digit ->
                             if (currentPin.length < 6) {
                                 isPinError = false
                                 errorMsg = null
                                 currentPin += digit
                                 if (currentPin.length == 6) {
-                                    val success = viewModel.removePin(currentPin)
-                                    if (success) {
-                                        showRemovePinDialog = false
-                                    } else {
+                                    val remaining = viewModel.getLockoutRemainingSeconds()
+                                    if (remaining > 0) {
+                                        lockoutSecondsRemaining = remaining
                                         isPinError = true
-                                        errorMsg = "Incorrect PIN."
+                                        errorMsg = pinLockoutWaitMessage(remaining)
                                         currentPin = ""
+                                    } else {
+                                        val success = viewModel.removePin(currentPin)
+                                        if (success) {
+                                            showRemovePinDialog = false
+                                        } else {
+                                            isPinError = true
+                                            errorMsg = "Incorrect PIN."
+                                            currentPin = ""
+                                            lockoutSecondsRemaining = viewModel.getLockoutRemainingSeconds()
+                                        }
                                     }
                                 }
                             }
@@ -1364,8 +1424,11 @@ internal fun BackupPasteDialog(
         ?: backupImportState.error.takeIf { reviewedText == importJsonText }
 
     // Only consume results from a review started in this paste dialog.
+    // A password-protected backup closes this dialog so only the password dialog shows.
     LaunchedEffect(backupImportState) {
-        if (reviewedText != null && !backupImportState.isLoading && backupImportState.data != null) {
+        if (reviewedText != null && !backupImportState.isLoading &&
+            (backupImportState.data != null || backupImportState.needsPassword)
+        ) {
             onDismiss()
         }
     }
@@ -1584,4 +1647,10 @@ private fun FingerprintUnlockRow(
             lineHeight = 16.sp
         )
     }
+}
+
+/** Shown in Change PIN and Remove PIN while a lockout is running, so a correct PIN isn't called wrong. */
+internal fun pinLockoutWaitMessage(seconds: Int): String {
+    val unit = if (seconds == 1) "second" else "seconds"
+    return "Too many tries. Wait $seconds $unit."
 }

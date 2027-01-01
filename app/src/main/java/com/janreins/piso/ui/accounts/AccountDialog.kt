@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,12 +48,14 @@ fun AccountDialog(
     onAdjustBalance: (() -> Unit)? = null,
     onToggleArchived: (() -> Unit)? = null
 ) {
-    var name by remember { mutableStateOf(initialAccount?.name ?: "") }
-    var kind by remember { mutableStateOf(initialAccount?.kind ?: Categories.ACCOUNT_KINDS.first()) }
-    var balanceText by remember {
+    // What Jan has typed or picked is saveable, so it's still here after Piso locks or the phone
+    // rotates. Open menus and error messages aren't.
+    var name by rememberSaveable { mutableStateOf(initialAccount?.name ?: "") }
+    var kind by rememberSaveable { mutableStateOf(initialAccount?.kind ?: Categories.ACCOUNT_KINDS.first()) }
+    var balanceText by rememberSaveable {
         mutableStateOf("")
     }
-    var notes by remember { mutableStateOf(initialAccount?.notes ?: "") }
+    var notes by rememberSaveable { mutableStateOf(initialAccount?.notes ?: "") }
 
     var kindDropdownExpanded by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }

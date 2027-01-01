@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,9 +56,13 @@ fun RecurringScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    var showAddDialog by remember { mutableStateOf(false) }
-    var ruleToEdit by remember { mutableStateOf<RecurringRule?>(null) }
+    // Saveable, so an open form comes back after Piso locks or the phone rotates.
+    var showAddDialog by rememberSaveable { mutableStateOf(false) }
+    var ruleToEditId by rememberSaveable { mutableStateOf<Long?>(null) }
     var ruleToDelete by remember { mutableStateOf<RecurringRule?>(null) }
+    val ruleToEdit = remember(ruleToEditId, uiState.rules) {
+        ruleToEditId?.let { id -> uiState.rules.firstOrNull { it.id == id } }
+    }
 
     Scaffold(
         modifier = modifier.testTag("recurring_screen"),
@@ -116,7 +121,7 @@ fun RecurringScreen(
                     RecurringCard(
                         rule = rule,
                         accounts = uiState.accounts,
-                        onClick = { ruleToEdit = rule }
+                        onClick = { ruleToEditId = rule.id }
                     )
                 }
                 item { Spacer(modifier = Modifier.height(80.dp)) }
@@ -143,17 +148,17 @@ fun RecurringScreen(
             accounts = uiState.accounts,
             categories = uiState.categories,
             subcategories = uiState.subcategories,
-            onDismiss = { ruleToEdit = null },
+            onDismiss = { ruleToEditId = null },
             onSave = { updated ->
                 viewModel.updateRule(updated)
-                ruleToEdit = null
+                ruleToEditId = null
             },
             onPauseToggle = { current ->
                 viewModel.setPaused(current, !current.isPaused)
-                ruleToEdit = null
+                ruleToEditId = null
             },
             onDelete = { current ->
-                ruleToEdit = null
+                ruleToEditId = null
                 ruleToDelete = current
             }
         )

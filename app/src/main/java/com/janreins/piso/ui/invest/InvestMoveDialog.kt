@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -58,10 +59,10 @@ fun InvestMoveDialog(
     onConfirm: (amount: Double, accountId: Long, dateMillis: Long, note: String) -> Unit
 ) {
     val pickerAccounts = remember(accounts) { accounts.forPicker() }
-    var amountText by remember { mutableStateOf("") }
-    var accountId by remember { mutableStateOf(pickerAccounts.firstOrNull()?.id) }
-    var dateMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var note by remember { mutableStateOf("") }
+    var amountText by rememberSaveable { mutableStateOf("") }
+    var accountId by rememberSaveable { mutableStateOf(pickerAccounts.firstOrNull()?.id) }
+    var dateMillis by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
+    var note by rememberSaveable { mutableStateOf("") }
     var accountExpanded by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 

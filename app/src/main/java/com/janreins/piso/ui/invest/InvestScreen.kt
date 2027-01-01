@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,11 +68,19 @@ fun InvestScreen(
     val investments = uiState.investments
     val totalInvestments = remember(investments) { investments.sumOf { it.shownValue() } }
 
-    var showAddDialog by remember { mutableStateOf(false) }
-    var investmentToEdit by remember { mutableStateOf<Investment?>(null) }
+    // Saveable, so an open form comes back after Piso locks or the phone rotates.
+    var showAddDialog by rememberSaveable { mutableStateOf(false) }
+    var investmentToEditId by rememberSaveable { mutableStateOf<Long?>(null) }
     var investmentToDelete by remember { mutableStateOf<Investment?>(null) }
     // The investment being bought (false) or sold (true)
-    var investmentMove by remember { mutableStateOf<Pair<Investment, Boolean>?>(null) }
+    var investmentMoveId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var investmentMoveIsSale by rememberSaveable { mutableStateOf(false) }
+    val investmentToEdit = remember(investmentToEditId, investments) {
+        investmentToEditId?.let { id -> investments.firstOrNull { it.id == id } }
+    }
+    val investmentMove = remember(investmentMoveId, investmentMoveIsSale, investments) {
+        investmentMoveId?.let { id -> investments.firstOrNull { it.id == id }?.let { it to investmentMoveIsSale } }
+    }
 
     Scaffold(
         modifier = modifier.testTag("invest_screen"),
@@ -165,7 +174,7 @@ fun InvestScreen(
                     items(investments, key = { it.id }) { item ->
                         PisoCard(
                             contentPadding = 16.dp,
-                            onClick = { investmentToEdit = item }
+                            onClick = { investmentToEditId = item.id }
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -256,7 +265,10 @@ fun InvestScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 OutlinedButton(
-                                    onClick = { investmentMove = item to false },
+                                    onClick = {
+                                        investmentMoveId = item.id
+                                        investmentMoveIsSale = false
+                                    },
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("invest_buy_button"),
@@ -265,7 +277,10 @@ fun InvestScreen(
                                     Text("Buy more")
                                 }
                                 OutlinedButton(
-                                    onClick = { investmentMove = item to true },
+                                    onClick = {
+                                        investmentMoveId = item.id
+                                        investmentMoveIsSale = true
+                                    },
                                     enabled = item.shownValue() > 0.0,
                                     modifier = Modifier
                                         .weight(1f)
@@ -305,10 +320,10 @@ fun InvestScreen(
     investmentToEdit?.let { currentInvest ->
         InvestDialog(
             initialInvestment = currentInvest,
-            onDismiss = { investmentToEdit = null },
+            onDismiss = { investmentToEditId = null },
             onSave = { updatedInvest ->
                 viewModel.updateInvestment(updatedInvest)
-                investmentToEdit = null
+                investmentToEditId = null
             }
         )
     }
@@ -319,14 +334,14 @@ fun InvestScreen(
             investment = inv,
             isSale = isSale,
             accounts = uiState.accounts,
-            onDismiss = { investmentMove = null },
+            onDismiss = { investmentMoveId = null },
             onConfirm = { amount, accountId, dateMillis, note ->
                 if (isSale) {
                     viewModel.sellInvestment(inv.id, amount, accountId, dateMillis, note)
                 } else {
                     viewModel.buyInvestment(inv.id, amount, accountId, dateMillis, note)
                 }
-                investmentMove = null
+                investmentMoveId = null
             }
         )
     }

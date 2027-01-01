@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -49,18 +50,20 @@ fun InvestDialog(
 ) {
     val pickerAccounts = remember(accounts) { accounts.forPicker() }
     val canPayFromAccount = initialInvestment == null && onSaveFromAccount != null && pickerAccounts.isNotEmpty()
-    var paidFromAccountId by remember { mutableStateOf<Long?>(null) }
-    var paidDateMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    // What Jan has typed or picked is saveable, so it's still here after Piso locks or the phone
+    // rotates. Open menus and error messages aren't.
+    var paidFromAccountId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var paidDateMillis by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
     var paidFromExpanded by remember { mutableStateOf(false) }
-    var name by remember { mutableStateOf(initialInvestment?.name ?: "") }
-    var kind by remember { mutableStateOf(initialInvestment?.kind ?: Categories.INVESTMENT_KINDS.first()) }
-    var valueText by remember {
+    var name by rememberSaveable { mutableStateOf(initialInvestment?.name ?: "") }
+    var kind by rememberSaveable { mutableStateOf(initialInvestment?.kind ?: Categories.INVESTMENT_KINDS.first()) }
+    var valueText by rememberSaveable {
         mutableStateOf(if (initialInvestment != null) CurrencyUtil.formatInputAmount(initialInvestment.shownValue()) else "")
     }
-    var quantityText by remember {
+    var quantityText by rememberSaveable {
         mutableStateOf(initialInvestment?.quantity ?: "")
     }
-    var notes by remember { mutableStateOf(initialInvestment?.notes ?: "") }
+    var notes by rememberSaveable { mutableStateOf(initialInvestment?.notes ?: "") }
 
     var typeDropdownExpanded by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }

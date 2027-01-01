@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,19 +47,20 @@ fun DebtDialog(
     onDismiss: () -> Unit,
     onSave: (Debt, seenRemaining: Double?) -> Unit
 ) {
-    var name by remember { mutableStateOf(initialDebt?.name ?: "") }
-    var kind by remember { mutableStateOf(initialDebt?.kind ?: Categories.DEBT_KINDS.first()) }
-    var amounts by remember {
-        mutableStateOf(
-            DebtAmountInputState(
-                originalText = initialDebt?.let { CurrencyUtil.formatInputAmount(it.originalAmount) } ?: "",
-                remainingText = initialDebt?.let { CurrencyUtil.formatInputAmount(it.amountOwed()) } ?: "",
-                remainingEdited = initialDebt != null
-            )
-        )
+    // What Jan has typed or picked is saveable, so it's still here after Piso locks or the phone
+    // rotates. Open menus and error messages aren't.
+    var name by rememberSaveable { mutableStateOf(initialDebt?.name ?: "") }
+    var kind by rememberSaveable { mutableStateOf(initialDebt?.kind ?: Categories.DEBT_KINDS.first()) }
+    var originalText by rememberSaveable {
+        mutableStateOf(initialDebt?.let { CurrencyUtil.formatInputAmount(it.originalAmount) } ?: "")
     }
-    var notes by remember { mutableStateOf(initialDebt?.notes ?: "") }
-    var tracksPurchases by remember { mutableStateOf(initialDebt?.tracksPurchases ?: false) }
+    var remainingText by rememberSaveable {
+        mutableStateOf(initialDebt?.let { CurrencyUtil.formatInputAmount(it.amountOwed()) } ?: "")
+    }
+    var remainingEdited by rememberSaveable { mutableStateOf(initialDebt != null) }
+    val amounts = DebtAmountInputState(originalText, remainingText, remainingEdited)
+    var notes by rememberSaveable { mutableStateOf(initialDebt?.notes ?: "") }
+    var tracksPurchases by rememberSaveable { mutableStateOf(initialDebt?.tracksPurchases ?: false) }
 
     var kindDropdownExpanded by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -132,7 +134,10 @@ fun DebtDialog(
                 OutlinedTextField(
                     value = amounts.originalText,
                     onValueChange = {
-                        amounts = amounts.editOriginal(it)
+                        val next = amounts.editOriginal(it)
+                        originalText = next.originalText
+                        remainingText = next.remainingText
+                        remainingEdited = next.remainingEdited
                         errorMessage = null
                     },
                     label = { Text("Original Amount (₱)") },
@@ -149,7 +154,10 @@ fun DebtDialog(
                 OutlinedTextField(
                     value = amounts.remainingText,
                     onValueChange = {
-                        amounts = amounts.editRemaining(it)
+                        val next = amounts.editRemaining(it)
+                        originalText = next.originalText
+                        remainingText = next.remainingText
+                        remainingEdited = next.remainingEdited
                         errorMessage = null
                     },
                     label = { Text("Remaining Amount (₱)") },

@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -44,13 +45,13 @@ fun AddMoneyGoalDialog(
     onDismiss: () -> Unit,
     onConfirmAdd: (amount: Double, fromAccountId: Long?, dateMillis: Long) -> Unit
 ) {
-    var amountText by remember { mutableStateOf("") }
-    var dateMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var amountText by rememberSaveable { mutableStateOf("") }
+    var dateMillis by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
     val goalAccount = accounts.find { it.id == goal.accountId }
     val pickerAccounts = remember(accounts) { accounts.forPicker() }
     // Default to an account other than the one the goal is kept in, so the contribution is a
     // real move of money into the goal's account.
-    var selectedAccountId by remember {
+    var selectedAccountId by rememberSaveable {
         mutableStateOf(
             pickerAccounts.firstOrNull { it.id != goal.accountId }?.id ?: pickerAccounts.firstOrNull()?.id
         )

@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -48,12 +49,12 @@ fun UseMoneyGoalDialog(
     onDismiss: () -> Unit,
     onConfirmUse: (amount: Double, toAccountId: Long?, dateMillis: Long) -> Unit
 ) {
-    var amountText by remember { mutableStateOf("") }
-    var dateMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var amountText by rememberSaveable { mutableStateOf("") }
+    var dateMillis by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
     val goalAccount = accounts.find { it.id == goal.accountId }
     // The goal's own account is kept even if archived, since that is where the money comes from.
     val pickerAccounts = remember(accounts) { accounts.forPicker(goal.accountId) }
-    var selectedAccountId by remember { mutableStateOf(goalAccount?.id) }
+    var selectedAccountId by rememberSaveable { mutableStateOf(goalAccount?.id) }
     var accountDropdownExpanded by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 

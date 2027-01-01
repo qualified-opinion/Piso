@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -56,10 +57,12 @@ fun BudgetDialog(
         }
     }
 
-    var category by remember(availableCategories) {
+    // What Jan has typed or picked is saveable, so it's still here after Piso locks or the phone
+    // rotates. Open menus and error messages aren't.
+    var category by rememberSaveable {
         mutableStateOf(initialBudget?.category ?: availableCategories.firstOrNull() ?: Categories.EXPENSE.first())
     }
-    var limitText by remember {
+    var limitText by rememberSaveable {
         mutableStateOf(if (initialBudget != null) CurrencyUtil.formatInputAmount(initialBudget.limitAmount) else "")
     }
 

@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,11 +67,21 @@ fun GoalsScreen(
     val goals = uiState.goals
     val accounts = uiState.accounts
 
-    var showAddDialog by remember { mutableStateOf(false) }
-    var goalToEdit by remember { mutableStateOf<Goal?>(null) }
+    // Saveable, so an open form comes back after Piso locks or the phone rotates.
+    var showAddDialog by rememberSaveable { mutableStateOf(false) }
+    var goalToEditId by rememberSaveable { mutableStateOf<Long?>(null) }
     var goalToDelete by remember { mutableStateOf<Goal?>(null) }
-    var goalToAddMoney by remember { mutableStateOf<Goal?>(null) }
-    var goalToUseMoney by remember { mutableStateOf<Goal?>(null) }
+    var goalToAddMoneyId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var goalToUseMoneyId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val goalToEdit = remember(goalToEditId, goals) {
+        goalToEditId?.let { id -> goals.firstOrNull { it.id == id } }
+    }
+    val goalToAddMoney = remember(goalToAddMoneyId, goals) {
+        goalToAddMoneyId?.let { id -> goals.firstOrNull { it.id == id } }
+    }
+    val goalToUseMoney = remember(goalToUseMoneyId, goals) {
+        goalToUseMoneyId?.let { id -> goals.firstOrNull { it.id == id } }
+    }
 
     val accountsMap = remember(accounts) {
         accounts.associateBy { it.id }
@@ -207,7 +218,7 @@ fun GoalsScreen(
 
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     IconButton(
-                                        onClick = { goalToEdit = goal },
+                                        onClick = { goalToEditId = goal.id },
                                         modifier = Modifier.size(32.dp)
                                     ) {
                                         Icon(
@@ -294,7 +305,7 @@ fun GoalsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Button(
-                                    onClick = { goalToAddMoney = goal },
+                                    onClick = { goalToAddMoneyId = goal.id },
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(44.dp)
@@ -312,7 +323,7 @@ fun GoalsScreen(
 
                                 if (goal.savedAmount() > 0.0) {
                                     OutlinedButton(
-                                        onClick = { goalToUseMoney = goal },
+                                        onClick = { goalToUseMoneyId = goal.id },
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(44.dp)
@@ -366,10 +377,10 @@ fun GoalsScreen(
         GoalDialog(
             initialGoal = currentGoal,
             accounts = accounts,
-            onDismiss = { goalToEdit = null },
+            onDismiss = { goalToEditId = null },
             onSave = { updatedGoal, seenCurrent ->
                 viewModel.updateGoal(updatedGoal, seenCurrent)
-                goalToEdit = null
+                goalToEditId = null
             }
         )
     }
@@ -379,10 +390,10 @@ fun GoalsScreen(
         AddMoneyGoalDialog(
             goal = targetGoal,
             accounts = accounts,
-            onDismiss = { goalToAddMoney = null },
+            onDismiss = { goalToAddMoneyId = null },
             onConfirmAdd = { amount, fromAccId, dateMillis ->
                 viewModel.addMoneyToGoal(targetGoal.id, amount, fromAccId, dateMillis)
-                goalToAddMoney = null
+                goalToAddMoneyId = null
             }
         )
     }
@@ -392,10 +403,10 @@ fun GoalsScreen(
         UseMoneyGoalDialog(
             goal = targetGoal,
             accounts = accounts,
-            onDismiss = { goalToUseMoney = null },
+            onDismiss = { goalToUseMoneyId = null },
             onConfirmUse = { amount, toAccId, dateMillis ->
                 viewModel.withdrawFromGoal(targetGoal.id, amount, toAccId, dateMillis)
-                goalToUseMoney = null
+                goalToUseMoneyId = null
             }
         )
     }

@@ -96,9 +96,13 @@ fun BudgetsScreen(
         budgets.count { it.monthKey == previousMonthKey && it.category !in alreadySet }
     }
 
-    var showAddDialog by remember { mutableStateOf(false) }
-    var budgetToEdit by remember { mutableStateOf<Budget?>(null) }
+    // Saveable, so an open form comes back after Piso locks or the phone rotates.
+    var showAddDialog by rememberSaveable { mutableStateOf(false) }
+    var budgetToEditId by rememberSaveable { mutableStateOf<Long?>(null) }
     var budgetToDelete by remember { mutableStateOf<Budget?>(null) }
+    val budgetToEdit = remember(budgetToEditId, currentBudgets) {
+        budgetToEditId?.let { id -> currentBudgets.firstOrNull { it.id == id } }
+    }
 
     val totalBudgetLimit = remember(currentBudgets) { currentBudgets.sumOf { it.limitAmount } }
     val totalBudgetSpent = remember(currentBudgets, categorySpending) {
@@ -290,7 +294,7 @@ fun BudgetsScreen(
 
                         PisoCard(
                             contentPadding = 16.dp,
-                            onClick = { budgetToEdit = budget }
+                            onClick = { budgetToEditId = budget.id }
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -303,7 +307,7 @@ fun BudgetsScreen(
                                 )
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     IconButton(
-                                        onClick = { budgetToEdit = budget },
+                                        onClick = { budgetToEditId = budget.id },
                                         modifier = Modifier.size(32.dp)
                                     ) {
                                         Icon(
@@ -419,10 +423,10 @@ fun BudgetsScreen(
             monthKey = currentBudget.monthKey,
             existingCategories = currentBudgets.map { it.category },
             categories = categories,
-            onDismiss = { budgetToEdit = null },
+            onDismiss = { budgetToEditId = null },
             onSave = { updatedBudget ->
                 viewModel.updateBudget(updatedBudget)
-                budgetToEdit = null
+                budgetToEditId = null
             }
         )
     }

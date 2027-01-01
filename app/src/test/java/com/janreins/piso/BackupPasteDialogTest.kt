@@ -108,4 +108,19 @@ class BackupPasteDialogTest {
         compose.onNodeWithText("Paste Backup JSON").assertDoesNotExist()
         compose.onNodeWithTag("import_json_input").assertDoesNotExist()
     }
+
+    @Test
+    fun passwordProtectedBackupClosesThePasteDialog() {
+        showDialog()
+        compose.onNodeWithTag("import_json_input").performTextReplacement("protected-backup")
+        compose.onNodeWithTag("confirm_paste_import_button").performClick()
+        compose.onNodeWithText("Paste Backup JSON").assertIsDisplayed()
+
+        compose.runOnIdle {
+            state = BackupImportState(lockedText = requireNotNull(submittedText))
+        }
+
+        compose.onNodeWithText("Paste Backup JSON").assertDoesNotExist()
+        compose.onNodeWithTag("import_json_input").assertDoesNotExist()
+    }
 }
