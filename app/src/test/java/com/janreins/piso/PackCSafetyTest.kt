@@ -8,6 +8,7 @@ import com.janreins.piso.data.models.Account
 import com.janreins.piso.data.models.BackupData
 import com.janreins.piso.data.models.Debt
 import com.janreins.piso.data.models.Goal
+import com.janreins.piso.data.models.Investment
 import com.janreins.piso.data.models.RecurringRule
 import com.janreins.piso.data.models.Transaction
 import com.janreins.piso.data.models.amountOwed
@@ -128,12 +129,17 @@ class PackCSafetyTest {
         )
 
         val started = System.nanoTime()
-        val made = repository.postDueRecurring(today = today)
+        val catchUp = repository.postDueRecurring(today = today)
         val elapsedMs = (System.nanoTime() - started) / 1_000_000
-        assertEquals(RecurringSchedule.MAX_CATCH_UP, made)
+        assertEquals(RecurringSchedule.MAX_CATCH_UP, catchUp.made)
+        assertTrue(catchUp.skipped > 0)
+        assertEquals(
+            "Added 400 entries for Transport; older dates were skipped",
+            catchUp.message()
+        )
         assertEquals(RecurringSchedule.MAX_CATCH_UP, repository.allTransactions.first().size)
         assertTrue("catch-up took ${elapsedMs}ms", elapsedMs < 15_000)
-        assertEquals(0, repository.postDueRecurring(today = today))
+        assertEquals(0, repository.postDueRecurring(today = today).made)
         assertEquals(
             today + 1,
             database.recurringDao().getAllRules().first().single().nextDueDay
@@ -180,6 +186,64 @@ class PackCSafetyTest {
         assertEquals(afterPurchase.first, balances(wallet, bank))
         assertEquals(afterPurchase.second, owed(cardId), 0.0)
         assertEquals(800.0, owed(cardId), 0.0)
+    }
+
+    @Test
+    fun undoIsRefusedAfterTheLinkedAccountIsDeletedAndLeavesBalancesAlone() = runBlocking {
+        val wallet = repository.insertAccount(Account(name = "Wallet", kind = "Cash", balance = 1000.0))
+        val spare = repository.insertAccount(Account(name = "Spare", kind = "Cash", balance = 200.0))
+        repository.addTransaction(
+            Transaction(type = "EXPENSE", category = "Food", amount = 50.0, accountId = spare)
+        )
+        val expense = repository.allTransactions.first().single()
+        val deleted = repository.deleteTransaction(expense)!!
+        assertEquals(200.0, balance(spare), 0.0)
+        assertTrue(repository.deleteAccount(database.accountDao().getAccountById(spare)!!))
+
+        assertFalse(repository.restoreDeletedTransaction(deleted))
+        assertTrue(repository.allTransactions.first().isEmpty())
+        assertEquals(1000.0, balance(wallet), 0.0)
+        assertNull(database.accountDao().getAccountById(spare))
+    }
+
+    @Test
+    fun undoRestoresAnInvestmentBuyACardPaymentAndAGoalMove() = runBlocking {
+        val wallet = repository.insertAccount(Account(name = "Wallet", kind = "Cash", balance = 10000.0))
+        val fundId = repository.insertInvestment(
+            Investment(name = "Index Fund", kind = "Stocks", currentValue = 0.0)
+        )
+        repository.buyInvestment(fundId, 500.0, wallet)
+        val buy = repository.allTransactions.first().single()
+        val afterBuyWallet = balance(wallet)
+        val afterBuyValue = database.investmentDao().getInvestmentById(fundId)!!.currentValue
+        val deletedBuy = repository.deleteTransaction(buy)!!
+        assertEquals(10000.0, balance(wallet), 0.0)
+        assertTrue(repository.restoreDeletedTransaction(deletedBuy))
+        assertEquals(afterBuyWallet, balance(wallet), 0.0)
+        assertEquals(afterBuyValue, database.investmentDao().getInvestmentById(fundId)!!.currentValue, 0.0)
+
+        val cardId = repository.insertDebt(
+            Debt(name = "BPI Card", kind = "Credit Card", originalAmount = 50000.0, remainingAmount = 0.0, tracksPurchases = true)
+        )
+        repository.recordCardPurchase(cardId, 800.0, "Food")
+        repository.recordDebtPayment(cardId, 300.0, wallet)
+        val payment = repository.allTransactions.first().single { it.debtId == cardId && it.type == "TRANSFER" }
+        val afterPayWallet = balance(wallet)
+        val afterPayOwed = owed(cardId)
+        val deletedPayment = repository.deleteTransaction(payment)!!
+        assertTrue(repository.restoreDeletedTransaction(deletedPayment))
+        assertEquals(afterPayWallet, balance(wallet), 0.0)
+        assertEquals(afterPayOwed, owed(cardId), 0.0)
+
+        val goalId = repository.insertGoal(Goal(name = "Phone", targetAmount = 2000.0))
+        repository.addMoneyToGoal(goalId, 400.0, wallet)
+        val move = repository.allTransactions.first().single { it.goalId == goalId }
+        val afterGoalWallet = balance(wallet)
+        val afterGoalSaved = database.goalDao().getGoalById(goalId)!!.currentAmount
+        val deletedMove = repository.deleteTransaction(move)!!
+        assertTrue(repository.restoreDeletedTransaction(deletedMove))
+        assertEquals(afterGoalWallet, balance(wallet), 0.0)
+        assertEquals(afterGoalSaved, database.goalDao().getGoalById(goalId)!!.currentAmount, 0.0)
     }
 
     @Test

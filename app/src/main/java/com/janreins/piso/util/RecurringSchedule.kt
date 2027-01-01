@@ -87,6 +87,22 @@ object RecurringSchedule {
         return dates.toList()
     }
 
+    /** How many due dates sit before the first of [recorded], which catch-up skipped. */
+    fun skippedDueCount(rule: RecurringRule, recorded: List<LocalDate>): Int {
+        if (recorded.isEmpty()) return 0
+        var day = epochDayOrNull(rule.nextDueDay) ?: return 0
+        val first = recorded.first()
+        var count = 0
+        var guard = 0
+        while (day.isBefore(first) && guard++ < 200_000) {
+            count++
+            val next = nextDate(rule, day)
+            if (!next.isAfter(day)) break
+            day = next
+        }
+        return count
+    }
+
     /**
      * The next date to store after recording [lastRecorded] and skipping any older leftover
      * dates through [today].

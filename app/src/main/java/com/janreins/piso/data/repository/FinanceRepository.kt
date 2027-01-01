@@ -331,13 +331,30 @@ class FinanceRepository(
     /**
      * Puts back an entry deleted with [deleteTransaction] and applies its balance effects again,
      * so every affected account, goal, card and investment ends as it was before the delete.
-     * Returns false if that id is already in use or the row couldn't be saved.
+     * Returns false, and restores nothing, if that id is already in use or a linked account,
+     * goal, card or investment is gone. A missing schedule is cleared from the restored row.
      */
     suspend fun restoreDeletedTransaction(tx: Transaction): Boolean {
         return database.withTransaction {
             if (transactionDao.getTransactionById(tx.id) != null) return@withTransaction false
-            applyTransactionBalance(tx)
-            transactionDao.insertTransaction(tx)
+            if (tx.accountId != null && accountDao.getAccountById(tx.accountId) == null) {
+                return@withTransaction false
+            }
+            if (tx.transferToId != null && accountDao.getAccountById(tx.transferToId) == null) {
+                return@withTransaction false
+            }
+            if (tx.goalId != null && goalDao.getGoalById(tx.goalId) == null) return@withTransaction false
+            if (tx.debtId != null && debtDao.getDebtById(tx.debtId) == null) return@withTransaction false
+            if (tx.investmentId != null && investmentDao.getInvestmentById(tx.investmentId) == null) {
+                return@withTransaction false
+            }
+            val restored = if (tx.recurringId != null && recurringDao.getRuleById(tx.recurringId) == null) {
+                tx.copy(recurringId = null)
+            } else {
+                tx
+            }
+            applyTransactionBalance(restored)
+            transactionDao.insertTransaction(restored)
             true
         }
     }
@@ -867,18 +884,21 @@ class FinanceRepository(
     }
 
     /**
-     * Records every date that has come round for the schedules that don't ask first, each on its
-     * own date, up to and including [today]. A schedule whose account was archived or deleted is
-     * paused instead. Returns the number of entries made.
+     * Records the latest due dates for the schedules that don't ask first, each on its own date,
+     * up to and including [today]. At most [RecurringSchedule.MAX_CATCH_UP] dates are recorded
+     * per schedule; older missed dates are skipped and counted in the result. A schedule whose
+     * account was archived or deleted is paused instead.
      */
-    suspend fun postDueRecurring(today: Long = DateUtil.todayEpochDay()): Int {
+    suspend fun postDueRecurring(today: Long = DateUtil.todayEpochDay()): RecurringCatchUp {
         val todayDate = try {
             LocalDate.ofEpochDay(today)
         } catch (_: Exception) {
-            return 0
+            return RecurringCatchUp()
         }
         return database.withTransaction {
-            var count = 0
+            var made = 0
+            var skipped = 0
+            val skippedNames = mutableListOf<String>()
             for (rule in recurringDao.getDueRules(today)) {
                 if (rule.askFirst || rule.hasEnded) continue
                 val account = rule.accountId?.let { accountDao.getAccountById(it) }
@@ -886,16 +906,19 @@ class FinanceRepository(
                     recurringDao.updateRule(rule.copy(isPaused = true))
                     continue
                 }
-                // At most MAX_CATCH_UP recent dates, so a start far in the past can't freeze
-                // the app or fill it with years of entries. Older missed dates are skipped.
                 val dates = RecurringSchedule.recentDueDates(rule, todayDate)
                 if (dates.isEmpty()) continue
+                val skippedHere = RecurringSchedule.skippedDueCount(rule, dates)
                 dates.forEach { day -> recordRecurringEntry(rule, day.toEpochDay(), rule.amount) }
                 val nextDue = RecurringSchedule.nextDueAfterCatchUp(rule, dates.last(), todayDate)
                 recurringDao.updateRule(rule.copy(nextDueDay = nextDue))
-                count += dates.size
+                made += dates.size
+                if (skippedHere > 0) {
+                    skipped += skippedHere
+                    skippedNames += rule.note.ifBlank { rule.category }
+                }
             }
-            count
+            RecurringCatchUp(made, skipped, skippedNames)
         }
     }
 
@@ -1112,5 +1135,22 @@ class FinanceRepository(
         categoryDao.clearCategories()
         categoryDao.clearSubcategories()
         seedDefaultCategoriesIfEmpty()
+    }
+}
+
+/** Result of [FinanceRepository.postDueRecurring]: entries made, and dates skipped by the catch-up cap. */
+data class RecurringCatchUp(
+    val made: Int = 0,
+    val skipped: Int = 0,
+    val skippedScheduleNames: List<String> = emptyList()
+) {
+    fun message(): String? {
+        if (made == 0 && skipped == 0) return null
+        if (skipped > 0) {
+            val added = if (made == 1) "Added 1 entry" else "Added $made entries"
+            val forSchedule = skippedScheduleNames.singleOrNull()?.let { " for $it" }.orEmpty()
+            return "$added$forSchedule; older dates were skipped"
+        }
+        return if (made == 1) "1 recurring entry added" else "$made recurring entries added"
     }
 }

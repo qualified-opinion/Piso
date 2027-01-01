@@ -290,6 +290,16 @@ fun PisoApp(
         }
     }
 
+    // Clear All Data, restore and undo-restore replace the ledger, so a waiting Undo must go.
+    LaunchedEffect(Unit) {
+        merge(
+            settingsViewModel.ledgerReplacedEvent,
+            appViewModel.ledgerReplacedEvent
+        ).collect {
+            snackbarHostState.currentSnackbarData?.dismiss()
+        }
+    }
+
     // Record recurring entries that have come round: when Piso opens or is unlocked (this screen
     // only shows then), and again after midnight while it stays open.
     LaunchedEffect(Unit) {

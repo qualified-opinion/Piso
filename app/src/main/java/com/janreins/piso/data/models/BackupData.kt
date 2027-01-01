@@ -172,6 +172,7 @@ data class BackupData(
 
     companion object {
         const val CURRENT_VERSION = 3
+        const val MAX_INTERVAL_COUNT = 366
         private val SUPPORTED_VERSIONS = setOf(1, 2, CURRENT_VERSION)
         private val CORE_ARRAY_KEYS = listOf(
             "accounts", "transactions", "budgets", "goals", "debts", "investments"
@@ -407,7 +408,7 @@ data class BackupData(
                             note = obj.optString("note", ""),
                             accountId = if (obj.has("accountId")) obj.getLong("accountId") else null,
                             frequency = frequency,
-                            intervalCount = obj.optInt("intervalCount", 1).coerceAtLeast(1),
+                            intervalCount = obj.optInt("intervalCount", 1).coerceIn(1, MAX_INTERVAL_COUNT),
                             anchorDay = obj.optInt("anchorDay", java.time.LocalDate.ofEpochDay(startDay).dayOfMonth),
                             startDay = startDay,
                             endDay = endDay,
@@ -527,7 +528,10 @@ fun BackupData.withValidMoney(): BackupData {
             it.copy(currentValue = money(it.currentValue, "an investment value", MoneyBound.ANY))
         },
         recurringRules = recurringRules.map {
-            it.copy(amount = money(it.amount, "a recurring amount", MoneyBound.MORE_THAN_ZERO))
+            it.copy(
+                amount = money(it.amount, "a recurring amount", MoneyBound.MORE_THAN_ZERO),
+                intervalCount = it.intervalCount.coerceIn(1, BackupData.MAX_INTERVAL_COUNT)
+            )
         }
     )
 }

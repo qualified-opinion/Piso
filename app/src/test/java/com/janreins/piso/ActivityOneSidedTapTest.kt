@@ -53,9 +53,9 @@ class ActivityOneSidedTapTest {
         compose.onNodeWithTag("nav_activity").performClick()
         compose.onNodeWithTag("activity_screen").assertIsDisplayed()
         compose.waitUntil(5_000) {
-            compose.onAllNodesWithText(note, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText(note, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText(note, useUnmergedTree = true).performScrollTo().performClick()
+        compose.onNodeWithText(note, substring = true, useUnmergedTree = true).performScrollTo().performClick()
         compose.waitUntil(5_000) {
             compose.onAllNodesWithText("To change this, delete it here and record it again").fetchSemanticsNodes().isNotEmpty()
         }

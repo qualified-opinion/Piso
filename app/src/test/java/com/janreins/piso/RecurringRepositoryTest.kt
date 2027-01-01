@@ -88,7 +88,7 @@ class RecurringRepositoryTest {
         val id = repository.insertRecurringRule(rule())
 
         // Ten days not opened: Oct 1 to Oct 10.
-        assertEquals(10, repository.postDueRecurring(today = oct1 + 9))
+        assertEquals(10, repository.postDueRecurring(today = oct1 + 9).made)
         assertEquals(500.0, balance(), 0.0)
         val days = transactions().map { DateUtil.toEpochDay(it.dateMillis) }.sorted()
         assertEquals((oct1..oct1 + 9).toList(), days)
@@ -96,16 +96,16 @@ class RecurringRepositoryTest {
         assertEquals(oct1 + 10, storedRule(id).nextDueDay)
 
         // Running again the same day, or a second time, makes nothing new.
-        assertEquals(0, repository.postDueRecurring(today = oct1 + 9))
+        assertEquals(0, repository.postDueRecurring(today = oct1 + 9).made)
         assertEquals(10, transactions().size)
-        assertEquals(1, repository.postDueRecurring(today = oct1 + 10))
+        assertEquals(1, repository.postDueRecurring(today = oct1 + 10).made)
         assertEquals(11, transactions().size)
     }
 
     @Test
     fun nothingIsRecordedBeforeTheStartDate() = runBlocking {
         repository.insertRecurringRule(rule(start = oct1 + 5))
-        assertEquals(0, repository.postDueRecurring(today = oct1))
+        assertEquals(0, repository.postDueRecurring(today = oct1).made)
         assertTrue(transactions().isEmpty())
         assertEquals(1000.0, balance(), 0.0)
     }
@@ -113,7 +113,7 @@ class RecurringRepositoryTest {
     @Test
     fun amountsAreRoundedAndCountInThatMonthsSpending() = runBlocking {
         repository.insertRecurringRule(rule(amount = 12.345, frequency = RecurringRule.MONTHLY))
-        assertEquals(1, repository.postDueRecurring(today = oct1 + 3))
+        assertEquals(1, repository.postDueRecurring(today = oct1 + 3).made)
         assertEquals(12.35, transactions().single().amount, 0.0)
         assertEquals(987.65, balance(), 0.0)
         assertEquals(12.35, summarizeMonth(transactions(), "2026-10").spent, 0.0)
@@ -131,12 +131,12 @@ class RecurringRepositoryTest {
     fun pausedScheduleRecordsNothingAndResumeSkipsThePausedDates() = runBlocking {
         val id = repository.insertRecurringRule(rule())
         assertTrue(repository.setRecurringPaused(id, true))
-        assertEquals(0, repository.postDueRecurring(today = oct1 + 4))
+        assertEquals(0, repository.postDueRecurring(today = oct1 + 4).made)
         assertTrue(transactions().isEmpty())
 
         assertTrue(repository.setRecurringPaused(id, false, today = oct1 + 4))
         assertEquals(oct1 + 4, storedRule(id).nextDueDay)
-        assertEquals(1, repository.postDueRecurring(today = oct1 + 4))
+        assertEquals(1, repository.postDueRecurring(today = oct1 + 4).made)
         assertEquals(950.0, balance(), 0.0)
     }
 
@@ -145,7 +145,7 @@ class RecurringRepositoryTest {
         val id = repository.insertRecurringRule(rule(amount = 1500.0, frequency = RecurringRule.MONTHLY, askFirst = true))
         val nov1 = LocalDate.of(2026, 11, 1).toEpochDay()
 
-        assertEquals(0, repository.postDueRecurring(today = nov1))
+        assertEquals(0, repository.postDueRecurring(today = nov1).made)
         assertTrue(transactions().isEmpty())
         assertEquals(1000.0, balance(), 0.0)
         val due = dueForConfirmation(database.recurringDao().getAllRules().first(), nov1).single()
@@ -174,12 +174,12 @@ class RecurringRepositoryTest {
         val id = repository.insertRecurringRule(rule())
         repository.setAccountArchived(wallet, true)
         assertTrue(storedRule(id).isPaused)
-        assertEquals(0, repository.postDueRecurring(today = oct1 + 2))
+        assertEquals(0, repository.postDueRecurring(today = oct1 + 2).made)
         assertFalse(repository.setRecurringPaused(id, false, today = oct1 + 2))
 
         repository.setAccountArchived(wallet, false)
         assertTrue(repository.setRecurringPaused(id, false, today = oct1 + 2))
-        assertEquals(1, repository.postDueRecurring(today = oct1 + 2))
+        assertEquals(1, repository.postDueRecurring(today = oct1 + 2).made)
     }
 
     @Test
@@ -210,7 +210,7 @@ class RecurringRepositoryTest {
         // A new amount and an earlier start date don't repeat the dates already recorded.
         repository.updateRecurringRule(storedRule(id).copy(amount = 60.0, startDay = oct1 - 10))
         assertEquals(oct1 + 3, storedRule(id).nextDueDay)
-        assertEquals(1, repository.postDueRecurring(today = oct1 + 3))
+        assertEquals(1, repository.postDueRecurring(today = oct1 + 3).made)
         assertEquals(listOf(50.0, 50.0, 50.0, 60.0), transactions().sortedBy { it.dateMillis }.map { it.amount })
         // Past entries keep their amount.
         assertEquals(790.0, balance(), 0.0)
@@ -226,18 +226,18 @@ class RecurringRepositoryTest {
     @Test
     fun scheduleStopsAtItsEndDate() = runBlocking {
         val id = repository.insertRecurringRule(rule().copy(endDay = oct1 + 2))
-        assertEquals(3, repository.postDueRecurring(today = oct1 + 30))
+        assertEquals(3, repository.postDueRecurring(today = oct1 + 30).made)
         assertTrue(storedRule(id).hasEnded)
-        assertEquals(0, repository.postDueRecurring(today = oct1 + 60))
+        assertEquals(0, repository.postDueRecurring(today = oct1 + 60).made)
     }
 
     @Test
     fun scheduleStartedLongAgoRecordsAtMostTheCatchUpCap() = runBlocking {
         repository.insertRecurringRule(rule(amount = 1.0, start = oct1 - 499))
-        assertEquals(RecurringSchedule.MAX_CATCH_UP, repository.postDueRecurring(today = oct1))
+        assertEquals(RecurringSchedule.MAX_CATCH_UP, repository.postDueRecurring(today = oct1).made)
         assertEquals(RecurringSchedule.MAX_CATCH_UP, transactions().size)
         assertEquals(600.0, balance(), 0.0)
-        assertEquals(0, repository.postDueRecurring(today = oct1))
+        assertEquals(0, repository.postDueRecurring(today = oct1).made)
     }
 
     @Test

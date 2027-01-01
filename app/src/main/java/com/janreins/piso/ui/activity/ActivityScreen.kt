@@ -400,11 +400,13 @@ fun ActivityScreen(
                                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
                                             )
                                             // An adjustment that adds money only has the "to" side filled in
-                                            val oneSided = tx.type == "ADJUSTMENT" || tx.investmentId != null
+                                            val oneSided = tx.type == "ADJUSTMENT" || tx.investmentId != null ||
+                                                tx.isOneSidedTransfer
                                             val shownAccount = if (oneSided) accountName ?: toAccountName else accountName
                                             val showsAccount = tx.type != "TRANSFER" ||
                                                 (isGoalTransfer && tx.accountId == tx.transferToId) ||
-                                                tx.debtId != null || tx.investmentId != null
+                                                tx.debtId != null || tx.investmentId != null ||
+                                                tx.isOneSidedTransfer
                                             val details = listOfNotNull(
                                                 tx.subcategory.takeIf { tx.type != "TRANSFER" && it.isNotBlank() },
                                                 shownAccount?.takeIf { showsAccount },

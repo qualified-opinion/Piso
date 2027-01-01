@@ -85,7 +85,8 @@ data class SettingsUiState(
     val isLoading: Boolean = true,
     val userProfile: UserProfile = UserProfile(),
     val categories: List<UserCategory> = emptyList(),
-    val subcategories: List<UserSubcategory> = emptyList()
+    val subcategories: List<UserSubcategory> = emptyList(),
+    val hasMoneyData: Boolean = false
 )
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -99,6 +100,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     private val _messageEvent = MutableSharedFlow<String>()
     val messageEvent: SharedFlow<String> = _messageEvent.asSharedFlow()
+
+    private val _ledgerReplacedEvent = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val ledgerReplacedEvent: SharedFlow<Unit> = _ledgerReplacedEvent.asSharedFlow()
 
     private var restoreInProgress = false
     private var reviewJob: Job? = null
@@ -138,13 +142,16 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     val uiState: StateFlow<SettingsUiState> = combine(
         userProfile,
         categories,
-        subcategories
-    ) { profile, cats, subs ->
+        subcategories,
+        repository.allAccounts,
+        repository.allTransactions
+    ) { profile, cats, subs, accounts, transactions ->
         SettingsUiState(
             isLoading = false,
             userProfile = profile,
             categories = cats,
-            subcategories = subs
+            subcategories = subs,
+            hasMoneyData = accounts.isNotEmpty() || transactions.isNotEmpty()
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SettingsUiState())
 
@@ -293,6 +300,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 password.fill('\u0000')
             }
             _backupImportState.value = result
+            // A decrypted file that then fails the restore checks closes the password dialog.
+            if (!result.needsPassword) result.error?.let { showMessage(it) }
         }
     }
 
@@ -353,6 +362,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 }
                 if (success) {
                     refreshUndoRestore()
+                    _ledgerReplacedEvent.emit(Unit)
                     showMessage("Data restored successfully. Undo restore is available.")
                 } else {
                     showMessage("Restore failed. Your current data was kept. Check the backup and available storage.")
@@ -378,6 +388,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 }
                 showMessage(if (success) "Undo ${confirmed.action} complete. Previous data restored."
                     else "Couldn't undo ${confirmed.action}. Your current data was kept.")
+                if (success) _ledgerReplacedEvent.emit(Unit)
                 refreshUndoRestore()
             } finally {
                 restoreInProgress = false
@@ -407,6 +418,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             try {
                 repository.clearAllData()
                 refreshUndoRestore()
+                _ledgerReplacedEvent.emit(Unit)
                 showMessage(clearAllDataMessage(repository.hasUndoRestore()))
             } catch (e: CancellationException) {
                 throw e

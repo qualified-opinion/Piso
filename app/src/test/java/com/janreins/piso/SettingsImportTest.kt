@@ -10,6 +10,7 @@ import com.janreins.piso.data.models.BackupData
 import com.janreins.piso.data.repository.BackupSafety
 import com.janreins.piso.data.repository.FinanceRepository
 import com.janreins.piso.ui.settings.SettingsViewModel
+import com.janreins.piso.util.BackupCrypto
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
@@ -17,6 +18,7 @@ import java.io.SequenceInputStream
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -135,6 +137,25 @@ class SettingsImportTest {
         val state = viewModel.backupImportState.first { !it.isLoading }
         assertNull(state.error)
         assertEquals(backup.summary, state.summary)
+    }
+
+    @Test
+    fun unlockingAProtectedBackupThatFailsTheNewChecksShowsTheError() = runTest {
+        val bad = org.json.JSONObject(backup.toJsonString()).put(
+            "transactions",
+            org.json.JSONArray("""[{"type":"BONUS","amount":10.0,"dateMillis":1700000000000}]""")
+        ).toString()
+        val locked = BackupCrypto.encrypt(bad, "correct horse".toCharArray(), 20_000)
+        viewModel.reviewBackup { locked.byteInputStream() }
+        viewModel.backupImportState.first { !it.isLoading && it.needsPassword }
+
+        val message = async { viewModel.messageEvent.first() }
+        viewModel.unlockBackup("correct horse".toCharArray())
+        val state = viewModel.backupImportState.first { !it.isLoading && !it.needsPassword }
+
+        assertNull(state.data)
+        assertTrue(state.error!!.contains("type Piso doesn't know"))
+        assertTrue(message.await().contains("type Piso doesn't know"))
     }
 
     @Test

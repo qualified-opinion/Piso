@@ -36,9 +36,10 @@ object CsvExporter {
                 }
                 val linkedTo = when {
                     tx.goalId != null || tx.goalFlow != null -> "Goal"
-                    tx.investmentId != null || tx.category == INVESTMENT_CATEGORY -> "Investment"
                     tx.isCardPurchase -> "Card purchase"
-                    tx.category == CARD_PAYMENT_CATEGORY -> "Card payment"
+                    tx.investmentId != null ||
+                        (tx.type == "TRANSFER" && tx.category == INVESTMENT_CATEGORY) -> "Investment"
+                    tx.type == "TRANSFER" && tx.category == CARD_PAYMENT_CATEGORY -> "Card payment"
                     tx.debtId != null -> "Debt"
                     else -> ""
                 }

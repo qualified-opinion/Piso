@@ -101,6 +101,7 @@ class RecurringScheduleTest {
             today.plusDays(1).toEpochDay(),
             RecurringSchedule.nextDueAfterCatchUp(longAgo, recent.last(), today)
         )
+        assertTrue(RecurringSchedule.skippedDueCount(longAgo, recent) > 0)
     }
 
     @Test

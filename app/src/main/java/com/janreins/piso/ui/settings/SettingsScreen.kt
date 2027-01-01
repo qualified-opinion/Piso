@@ -1361,7 +1361,11 @@ fun SettingsScreen(
     if (showClearConfirmDialog) {
         ConfirmDialog(
             title = "Clear all data?",
-            message = "This deletes accounts and money records. Your name, PIN, and theme stay. You can undo this once from Settings.",
+            message = if (uiState.hasMoneyData) {
+                "This deletes accounts and money records. Your name, PIN, and theme stay. You can undo this once from Settings."
+            } else {
+                "This deletes accounts and money records. Your name, PIN, and theme stay."
+            },
             confirmText = "Clear Everything",
             isDestructive = true,
             onConfirm = {
