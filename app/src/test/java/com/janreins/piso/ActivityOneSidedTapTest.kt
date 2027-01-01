@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.janreins.piso.data.local.AppDatabase
 import com.janreins.piso.data.local.UserProfileManager
@@ -24,7 +25,7 @@ import org.robolectric.annotation.Config
 
 /** After an investment or card is deleted, tapping its leftover entry shows the blocked-change message. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "w411dp-h891dp")
 class ActivityOneSidedTapTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
@@ -39,13 +40,27 @@ class ActivityOneSidedTapTest {
         manager.createProfile("Jan", null)
         database = AppDatabase.getDatabase(ApplicationProvider.getApplicationContext())
         repository = FinanceRepository(database)
-        runBlocking { repository.clearAllData() }
+        runBlocking { repository.clearAllData(keepUndo = false) }
     }
 
     @After
     fun tearDown() {
-        runBlocking { repository.clearAllData() }
+        runBlocking { repository.clearAllData(keepUndo = false) }
         manager.clearProfile()
+    }
+
+    private fun tapLeftover(note: String) {
+        compose.onNodeWithTag("nav_activity").performClick()
+        compose.onNodeWithTag("activity_screen").assertIsDisplayed()
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText(note, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(note, useUnmergedTree = true).performScrollTo().performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText("To change this, delete it here and record it again").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("To change this, delete it here and record it again").assertIsDisplayed()
+        compose.onNodeWithTag("transaction_amount_input").assertDoesNotExist()
     }
 
     @Test
@@ -58,17 +73,7 @@ class ActivityOneSidedTapTest {
             repository.deleteInvestment(database.investmentDao().getInvestmentById(fundId)!!)
         }
 
-        compose.onNodeWithTag("nav_activity").performClick()
-        compose.onNodeWithTag("activity_screen").assertIsDisplayed()
-        compose.waitUntil(5_000) {
-            compose.onAllNodesWithText("Bought Index Fund").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithText("Bought Index Fund").performClick()
-        compose.waitUntil(5_000) {
-            compose.onAllNodesWithText("To change this, delete it here and record it again").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithText("To change this, delete it here and record it again").assertIsDisplayed()
-        compose.onNodeWithTag("transaction_amount_input").assertDoesNotExist()
+        tapLeftover("Bought Index Fund")
     }
 
     @Test
@@ -81,17 +86,7 @@ class ActivityOneSidedTapTest {
             repository.deleteInvestment(database.investmentDao().getInvestmentById(fundId)!!)
         }
 
-        compose.onNodeWithTag("nav_activity").performClick()
-        compose.onNodeWithTag("activity_screen").assertIsDisplayed()
-        compose.waitUntil(5_000) {
-            compose.onAllNodesWithText("Sold Index Fund").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithText("Sold Index Fund").performClick()
-        compose.waitUntil(5_000) {
-            compose.onAllNodesWithText("To change this, delete it here and record it again").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithText("To change this, delete it here and record it again").assertIsDisplayed()
-        compose.onNodeWithTag("transaction_amount_input").assertDoesNotExist()
+        tapLeftover("Sold Index Fund")
     }
 
     @Test
@@ -107,16 +102,6 @@ class ActivityOneSidedTapTest {
             repository.deleteDebt(database.debtDao().getDebtById(cardId)!!)
         }
 
-        compose.onNodeWithTag("nav_activity").performClick()
-        compose.onNodeWithTag("activity_screen").assertIsDisplayed()
-        compose.waitUntil(5_000) {
-            compose.onAllNodesWithText("Payment for BPI Card").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithText("Payment for BPI Card").performClick()
-        compose.waitUntil(5_000) {
-            compose.onAllNodesWithText("To change this, delete it here and record it again").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithText("To change this, delete it here and record it again").assertIsDisplayed()
-        compose.onNodeWithTag("transaction_amount_input").assertDoesNotExist()
+        tapLeftover("Payment for BPI Card")
     }
 }
