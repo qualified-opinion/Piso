@@ -43,3 +43,7 @@ val Transaction.isInvestmentBuy: Boolean get() = investmentId != null && account
 val Transaction.isInvestmentSale: Boolean get() = investmentId != null && transferToId != null && accountId == null
 
 val Transaction.isCardPurchase: Boolean get() = debtId != null && debtFlow == DEBT_FLOW_CHARGE
+
+/** A transfer with only one account left, such as an old buy, sale or card payment after that record was deleted. */
+val Transaction.isOneSidedTransfer: Boolean
+    get() = type == "TRANSFER" && (accountId == null) != (transferToId == null)

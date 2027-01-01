@@ -29,7 +29,7 @@
 
 - **JSON Import / Export**: Export your entire financial history, categories, and account states into a portable JSON backup file, and restore it on another device. Restoring replaces all current data.
 - **CSV Export**: Export all transactions to a spreadsheet-friendly CSV (date, type, category, amount, signed amount, account, note). This is for analysis only; use the JSON backup to restore.
-- Backups are plain, unencrypted files. Keep them somewhere private.
+- JSON backups can be saved with a password. A backup saved without a password is a plain file that anyone can read, so keep it somewhere private.
 
 ---
 

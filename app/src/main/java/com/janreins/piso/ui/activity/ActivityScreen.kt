@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.janreins.piso.data.models.isCardPurchase
+import com.janreins.piso.data.models.isOneSidedTransfer
 import com.janreins.piso.data.models.Transaction
 import com.janreins.piso.ui.components.ConfirmDialog
 import com.janreins.piso.ui.components.PisoCard
@@ -346,17 +347,9 @@ fun ActivityScreen(
                             PisoCard(
                                 contentPadding = 14.dp,
                                 onClick = {
-                                    if (tx.goalId != null || tx.goalFlow != null) {
-                                        viewModel.showMessage("To change this, delete it here and add it again from Goals")
-                                    } else if (tx.debtId != null) {
-                                        viewModel.showMessage("To change this, delete it here and record it again from Debts")
-                                    } else if (tx.investmentId != null) {
-                                        viewModel.showMessage("To change this, delete it here and record it again from Invest")
-                                    } else if (tx.type == "ADJUSTMENT") {
-                                        viewModel.showMessage("To change this, delete it and adjust again")
-                                    } else if (tx.type == "EXPENSE" && tx.accountId == null) {
-                                        // A purchase whose card was deleted. Opening it would charge an account.
-                                        viewModel.showMessage("To change this, delete it here and add it again")
+                                    val blocked = activityBlockedChangeMessage(tx)
+                                    if (blocked != null) {
+                                        viewModel.showMessage(blocked)
                                     } else {
                                         editingId = tx.id
                                     }
@@ -566,6 +559,29 @@ private fun MonthTotal(
             maxLines = 1
         )
     }
+}
+
+/**
+ * Why Activity will not open the editor for [tx], or null when the entry can be changed.
+ * Linked moves stay blocked after their goal, debt or investment is gone. A one-sided
+ * transfer is treated the same way: opening it would fill the missing account.
+ */
+internal fun activityBlockedChangeMessage(tx: Transaction): String? = when {
+    tx.goalId != null || tx.goalFlow != null ->
+        "To change this, delete it here and add it again from Goals"
+    tx.debtId != null ->
+        "To change this, delete it here and record it again from Debts"
+    tx.investmentId != null ->
+        "To change this, delete it here and record it again from Invest"
+    tx.type == "ADJUSTMENT" ->
+        "To change this, delete it and adjust again"
+    // A purchase whose card was deleted. Opening it would charge an account.
+    tx.type == "EXPENSE" && tx.accountId == null ->
+        "To change this, delete it here and add it again"
+    // A buy, sale or card payment whose other side is gone.
+    tx.isOneSidedTransfer ->
+        "To change this, delete it here and record it again"
+    else -> null
 }
 
 /**
