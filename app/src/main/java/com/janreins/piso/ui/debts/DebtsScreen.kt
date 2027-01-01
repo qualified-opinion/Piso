@@ -222,7 +222,7 @@ fun DebtsScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     IconButton(
                                         onClick = { debtToEditId = debt.id },
-                                        modifier = Modifier.size(32.dp)
+                                        modifier = Modifier.size(48.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Edit,
@@ -233,7 +233,7 @@ fun DebtsScreen(
                                     }
                                     IconButton(
                                         onClick = { debtToDelete = debt },
-                                        modifier = Modifier.size(32.dp)
+                                        modifier = Modifier.size(48.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Delete,

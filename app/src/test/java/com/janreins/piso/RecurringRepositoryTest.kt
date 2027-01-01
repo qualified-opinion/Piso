@@ -15,6 +15,7 @@ import com.janreins.piso.data.repository.FinanceRepository
 import com.janreins.piso.ui.home.summarizeMonth
 import com.janreins.piso.ui.recurring.dueForConfirmation
 import com.janreins.piso.util.DateUtil
+import com.janreins.piso.util.RecurringSchedule
 import java.time.LocalDate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -231,11 +232,12 @@ class RecurringRepositoryTest {
     }
 
     @Test
-    fun scheduleStartedLongAgoCatchesUpInBatches() = runBlocking {
+    fun scheduleStartedLongAgoRecordsAtMostTheCatchUpCap() = runBlocking {
         repository.insertRecurringRule(rule(amount = 1.0, start = oct1 - 499))
-        assertEquals(500, repository.postDueRecurring(today = oct1))
-        assertEquals(500, transactions().size)
-        assertEquals(500.0, balance(), 0.0)
+        assertEquals(RecurringSchedule.MAX_CATCH_UP, repository.postDueRecurring(today = oct1))
+        assertEquals(RecurringSchedule.MAX_CATCH_UP, transactions().size)
+        assertEquals(600.0, balance(), 0.0)
+        assertEquals(0, repository.postDueRecurring(today = oct1))
     }
 
     @Test

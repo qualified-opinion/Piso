@@ -179,16 +179,34 @@ data class BackupData(
 
         fun fromJsonString(jsonStr: String): BackupData? {
             return try {
+                parseBackupJson(jsonStr)
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        /**
+         * Reads a Piso backup, or throws [IllegalArgumentException] with a message Jan can read
+         * when the file is a backup but has a date or type Piso can't use.
+         */
+        fun parseBackupJson(jsonStr: String): BackupData {
+            return try {
                 val root = JSONObject(jsonStr)
 
                 val versionValue = root.opt("version")
                 if (versionValue !is Number || versionValue.toDouble() != versionValue.toInt().toDouble() ||
-                    versionValue.toInt() !in SUPPORTED_VERSIONS) return null
-                if (root.has("appName") && root.optString("appName") != "Piso") return null
-                if (CORE_ARRAY_KEYS.any { root.optJSONArray(it) == null }) return null
+                    versionValue.toInt() !in SUPPORTED_VERSIONS) {
+                    throw malformedBackup()
+                }
+                if (root.has("appName") && root.optString("appName") != "Piso") throw malformedBackup()
+                if (CORE_ARRAY_KEYS.any { root.optJSONArray(it) == null }) {
+                    throw malformedBackup()
+                }
                 if (listOf("categories", "subcategories", "recurringRules").any {
                         root.has(it) && root.optJSONArray(it) == null
-                    }) return null
+                    }) {
+                    throw malformedBackup()
+                }
                 val exportedAt = if (root.has("exportedAt") && !root.isNull("exportedAt")) {
                     root.getLong("exportedAt")
                 } else null
@@ -214,11 +232,23 @@ data class BackupData(
                 val txArr = root.getJSONArray("transactions")
                 for (i in 0 until txArr.length()) {
                     val obj = txArr.getJSONObject(i)
+                    val type = obj.getString("type")
+                    if (type !in TRANSACTION_TYPES) {
+                        throw IllegalArgumentException(
+                            "Can't restore this backup: an entry has a type Piso doesn't know."
+                        )
+                    }
+                    val dateMillis = obj.optLong("dateMillis", System.currentTimeMillis())
+                    if (!isUsableDateMillis(dateMillis)) {
+                        throw IllegalArgumentException(
+                            "Can't restore this backup: an entry has a date Piso can't use."
+                        )
+                    }
                     transactions.add(
                         Transaction(
                             id = obj.optLong("id", 0L),
-                            dateMillis = obj.optLong("dateMillis", System.currentTimeMillis()),
-                            type = obj.getString("type"),
+                            dateMillis = dateMillis,
+                            type = type,
                             category = obj.optString("category", ""),
                             subcategory = obj.optString("subcategory", ""),
                             amount = obj.getDouble("amount"),
@@ -351,7 +381,22 @@ data class BackupData(
                     val startDay = obj.getLong("startDay")
                     val frequency = obj.getString("frequency").uppercase()
                     val type = obj.getString("type").uppercase()
-                    if (frequency !in RecurringRule.FREQUENCIES || type !in setOf("INCOME", "EXPENSE")) return null
+                    if (frequency !in RecurringRule.FREQUENCIES || type !in setOf("INCOME", "EXPENSE")) {
+                        throw IllegalArgumentException(
+                            "Can't restore this backup: a schedule has a type or repeat Piso doesn't know."
+                        )
+                    }
+                    val endDay = if (obj.has("endDay") && !obj.isNull("endDay")) obj.getLong("endDay") else null
+                    val nextDueDay = obj.optLong("nextDueDay", startDay)
+                    if (!isUsableEpochDay(startDay) || !isUsableEpochDay(nextDueDay) ||
+                        (endDay != null && !isUsableEpochDay(endDay)) ||
+                        nextDueDay < startDay ||
+                        (endDay != null && endDay < startDay)
+                    ) {
+                        throw IllegalArgumentException(
+                            "Can't restore this backup: a schedule has a date Piso can't use."
+                        )
+                    }
                     recurringRules.add(
                         RecurringRule(
                             id = obj.optLong("id", 0L),
@@ -365,8 +410,8 @@ data class BackupData(
                             intervalCount = obj.optInt("intervalCount", 1).coerceAtLeast(1),
                             anchorDay = obj.optInt("anchorDay", java.time.LocalDate.ofEpochDay(startDay).dayOfMonth),
                             startDay = startDay,
-                            endDay = if (obj.has("endDay")) obj.getLong("endDay") else null,
-                            nextDueDay = obj.optLong("nextDueDay", startDay),
+                            endDay = endDay,
+                            nextDueDay = nextDueDay,
                             isPaused = obj.optBoolean("isPaused", false),
                             askFirst = obj.optBoolean("askFirst", false)
                         )
@@ -377,14 +422,66 @@ data class BackupData(
                     recurringRules = recurringRules,
                     version = versionValue.toInt(), exportedAt = exportedAt,
                     hasCategoryData = root.has("categories"))
+            } catch (e: IllegalArgumentException) {
+                throw e
             } catch (_: Exception) {
-                null
+                throw malformedBackup()
             }
         }
+
+        private fun malformedBackup() =
+            IllegalArgumentException("This is not a valid Piso backup.")
     }
 }
 
+/** Entry types Piso writes. Anything else in a backup is refused. */
+internal val TRANSACTION_TYPES = setOf("INCOME", "EXPENSE", "TRANSFER", "ADJUSTMENT")
+
+/** Epoch days Piso will restore: 1 Jan 1900 through 31 Dec 2200. */
+internal fun isUsableEpochDay(day: Long): Boolean = try {
+    java.time.LocalDate.ofEpochDay(day).year in 1900..2200
+} catch (_: Exception) {
+    false
+}
+
+/** Timestamps Piso will restore, using the same year range as [isUsableEpochDay]. */
+internal fun isUsableDateMillis(millis: Long): Boolean = try {
+    java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneOffset.UTC).toLocalDate().year in 1900..2200
+} catch (_: Exception) {
+    false
+}
+
 private enum class MoneyBound { ANY, MORE_THAN_ZERO }
+
+/**
+ * Checks types and dates, then [withValidMoney]. Throws [IllegalArgumentException] with a
+ * message that says what was rejected, so restore can keep the current data.
+ */
+fun BackupData.withValidRestore(): BackupData {
+    transactions.forEach { tx ->
+        if (tx.type !in TRANSACTION_TYPES) {
+            throw IllegalArgumentException("Can't restore this backup: an entry has a type Piso doesn't know.")
+        }
+        if (!isUsableDateMillis(tx.dateMillis)) {
+            throw IllegalArgumentException("Can't restore this backup: an entry has a date Piso can't use.")
+        }
+    }
+    recurringRules.forEach { rule ->
+        if (rule.frequency !in RecurringRule.FREQUENCIES || rule.type !in setOf("INCOME", "EXPENSE")) {
+            throw IllegalArgumentException(
+                "Can't restore this backup: a schedule has a type or repeat Piso doesn't know."
+            )
+        }
+        if (!isUsableEpochDay(rule.startDay) || !isUsableEpochDay(rule.nextDueDay) ||
+            (rule.endDay != null && !isUsableEpochDay(rule.endDay)) ||
+            rule.nextDueDay < rule.startDay ||
+            (rule.endDay != null && rule.endDay!! < rule.startDay)
+        ) {
+            throw IllegalArgumentException("Can't restore this backup: a schedule has a date Piso can't use.")
+        }
+    }
+    return withValidMoney()
+}
 
 /**
  * Rounds every amount to centavos and refuses values that aren't real numbers, or that are

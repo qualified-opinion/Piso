@@ -40,6 +40,9 @@ class ActivityViewModel(application: Application) : AndroidViewModel(application
     private val _messageEvent = MutableSharedFlow<String>()
     val messageEvent: SharedFlow<String> = _messageEvent.asSharedFlow()
 
+    private val _undoDeleteEvent = MutableSharedFlow<Transaction>()
+    val undoDeleteEvent: SharedFlow<Transaction> = _undoDeleteEvent.asSharedFlow()
+
     private val _selectedMonthKey = MutableStateFlow(DateUtil.getCurrentMonthKey())
     val selectedMonthKey: StateFlow<String> = _selectedMonthKey.asStateFlow()
 
@@ -108,7 +111,16 @@ class ActivityViewModel(application: Application) : AndroidViewModel(application
 
     fun deleteTransaction(tx: Transaction) {
         viewModelScope.launch {
-            repository.deleteTransaction(tx)
+            val deleted = repository.deleteTransaction(tx) ?: return@launch
+            _undoDeleteEvent.emit(deleted)
+        }
+    }
+
+    fun undoDelete(tx: Transaction) {
+        viewModelScope.launch {
+            if (!repository.restoreDeletedTransaction(tx)) {
+                showMessage("Couldn't restore that entry")
+            }
         }
     }
 

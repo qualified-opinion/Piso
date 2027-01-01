@@ -137,6 +137,29 @@ class BackupDataTest {
     }
 
     @Test
+    fun unknownEntryTypeAndImpossibleScheduleDateAreRefusedWithAClearMessage() {
+        val unknownType = JSONObject(emptyBackup().toJsonString()).put(
+            "transactions",
+            org.json.JSONArray("""[{"type":"BONUS","amount":10.0,"dateMillis":1700000000000}]""")
+        )
+        val typeError = runCatching { BackupData.parseBackupJson(unknownType.toString()) }.exceptionOrNull()
+        assertTrue(typeError is IllegalArgumentException)
+        assertTrue(typeError!!.message!!.contains("type Piso doesn't know"))
+        assertNull(BackupData.fromJsonString(unknownType.toString()))
+
+        val badDate = JSONObject(emptyBackup().toJsonString()).put(
+            "recurringRules",
+            org.json.JSONArray(
+                """[{"type":"EXPENSE","category":"Fare","amount":50.0,"frequency":"DAILY","startDay":${Long.MAX_VALUE},"nextDueDay":${Long.MAX_VALUE}}]"""
+            )
+        )
+        val dateError = runCatching { BackupData.parseBackupJson(badDate.toString()) }.exceptionOrNull()
+        assertTrue(dateError is IllegalArgumentException)
+        assertTrue(dateError!!.message!!.contains("date Piso can't use"))
+        assertNull(BackupData.fromJsonString(badDate.toString()))
+    }
+
+    @Test
     fun olderBackupWithoutDateReportsUnknown() {
         val root = JSONObject(emptyBackup().toJsonString()).apply { remove("exportedAt") }
         val summary = BackupData.fromJsonString(root.toString())!!.summary

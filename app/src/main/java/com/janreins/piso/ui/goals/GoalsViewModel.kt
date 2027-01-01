@@ -86,11 +86,7 @@ class GoalsViewModel(application: Application) : AndroidViewModel(application) {
     fun addMoneyToGoal(goalId: Long, amount: Double, fromAccountId: Long?, dateMillis: Long) {
         viewModelScope.launch {
             val completed = repository.addMoneyToGoal(goalId, amount, fromAccountId, dateMillis)
-            if (completed) {
-                showMessage("Nice work – goal reached!")
-            } else {
-                showMessage("Added money to goal")
-            }
+            showMessage(goalAddMoneyMessage(completed))
         }
     }
 
@@ -107,3 +103,7 @@ class GoalsViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 }
+
+/** Shown after adding money to a goal. "Goal reached" only when this add newly finishes it. */
+internal fun goalAddMoneyMessage(justReached: Boolean): String =
+    if (justReached) "Nice work – goal reached!" else "Added money to goal"

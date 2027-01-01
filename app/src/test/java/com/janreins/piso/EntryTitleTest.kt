@@ -48,4 +48,20 @@ class EntryTitleTest {
         assertEquals("Investment bought", title(transfer(to = null).copy(investmentId = 5)))
         assertEquals("Investment sold", title(transfer(from = null, to = 1).copy(investmentId = 5)))
     }
+
+    @Test
+    fun leftoverMovesKeepTheirNamesAfterTheInvestmentOrCardIsDeleted() {
+        assertEquals(
+            "Investment bought",
+            title(transfer(to = null).copy(investmentId = null, category = "Investment"))
+        )
+        assertEquals(
+            "Investment sold",
+            title(transfer(from = null, to = 1).copy(investmentId = null, category = "Investment"))
+        )
+        assertEquals(
+            "Card payment",
+            title(transfer(to = null).copy(debtId = null, category = "Card payment"))
+        )
+    }
 }

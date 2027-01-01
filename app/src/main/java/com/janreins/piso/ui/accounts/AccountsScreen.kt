@@ -245,7 +245,7 @@ fun AccountsScreen(
                                                     accountToDelete = account
                                                 }
                                             },
-                                            modifier = Modifier.size(32.dp).testTag("account_delete_${account.id}")
+                                            modifier = Modifier.size(48.dp).testTag("account_delete_${account.id}")
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Delete,

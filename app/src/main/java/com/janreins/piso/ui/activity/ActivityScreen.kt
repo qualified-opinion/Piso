@@ -442,7 +442,7 @@ fun ActivityScreen(
                                         Spacer(modifier = Modifier.width(4.dp))
                                         IconButton(
                                             onClick = { transactionToDelete = tx },
-                                            modifier = Modifier.size(32.dp)
+                                            modifier = Modifier.size(48.dp)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Delete,
@@ -522,7 +522,7 @@ fun ActivityScreen(
     transactionToDelete?.let { txToDelete ->
         ConfirmDialog(
             title = "Delete transaction?",
-            message = "Are you sure you want to delete this ${txToDelete.type.lowercase()} of ${CurrencyUtil.formatPeso(txToDelete.amount)}? Account balances will be updated.",
+            message = deleteTransactionConfirmMessage(txToDelete),
             confirmText = "Delete",
             isDestructive = true,
             onConfirm = {
@@ -624,3 +624,14 @@ private fun amountMatches(amount: Double, number: String): Boolean =
     CurrencyUtil.formatInputAmount(amount).contains(number) ||
         // Whole amounts are shown with ".00", so that has to be found too
         ('.' in number && String.format(Locale.US, "%.2f", amount).contains(number))
+
+/** Confirm text before deleting [tx]. A card purchase changes what's owed, not an account. */
+internal fun deleteTransactionConfirmMessage(tx: Transaction): String {
+    val kind = if (tx.isCardPurchase) "card purchase" else tx.type.lowercase()
+    val effect = if (tx.isCardPurchase) {
+        "What's owed on the card will be updated."
+    } else {
+        "Account balances will be updated."
+    }
+    return "Are you sure you want to delete this $kind of ${CurrencyUtil.formatPeso(tx.amount)}? $effect"
+}

@@ -1,6 +1,7 @@
 package com.janreins.piso.ui.activity
 
 import com.janreins.piso.data.models.CARD_PAYMENT_CATEGORY
+import com.janreins.piso.data.models.INVESTMENT_CATEGORY
 import com.janreins.piso.data.models.Transaction
 
 /**
@@ -18,9 +19,10 @@ internal fun entryTitle(tx: Transaction, accountName: String?, toAccountName: St
             val label = if (tx.goalFlow == "OUT") "From savings" else "Savings"
             if (accounts != null && tx.accountId != tx.transferToId) "$label: $accounts" else label
         }
-        tx.investmentId != null -> if (tx.transferToId != null) "Investment sold" else "Investment bought"
-        // A payment to a card whose purchases are recorded
-        tx.debtId != null -> tx.category.ifBlank { CARD_PAYMENT_CATEGORY }
+        tx.investmentId != null || tx.category == INVESTMENT_CATEGORY ->
+            if (tx.transferToId != null) "Investment sold" else "Investment bought"
+        // A payment to a card whose purchases are recorded, including after the card was deleted
+        tx.debtId != null || tx.category == CARD_PAYMENT_CATEGORY -> tx.category.ifBlank { CARD_PAYMENT_CATEGORY }
         else -> accounts ?: "Transfer"
     }
 }

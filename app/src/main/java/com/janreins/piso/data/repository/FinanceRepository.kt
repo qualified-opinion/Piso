@@ -25,7 +25,7 @@ import com.janreins.piso.data.models.isTargetReached
 import com.janreins.piso.data.models.savedAmount
 import com.janreins.piso.data.models.shownValue
 import com.janreins.piso.data.models.withCompletionFrom
-import com.janreins.piso.data.models.withValidMoney
+import com.janreins.piso.data.models.withValidRestore
 import com.janreins.piso.util.CurrencyUtil
 import com.janreins.piso.util.CurrencyUtil.roundCents
 import com.janreins.piso.util.DateUtil
@@ -317,12 +317,28 @@ class FinanceRepository(
         }
     }
 
-    suspend fun deleteTransaction(tx: Transaction) {
-        database.withTransaction {
+    /** Deletes [tx] and returns the stored row, or null if it was already gone. */
+    suspend fun deleteTransaction(tx: Transaction): Transaction? {
+        return database.withTransaction {
             // Re-read so a repeated delete (e.g. a double tap) can't revert the effect twice
-            val stored = transactionDao.getTransactionById(tx.id) ?: return@withTransaction
+            val stored = transactionDao.getTransactionById(tx.id) ?: return@withTransaction null
             revertTransactionBalance(stored)
             transactionDao.deleteTransaction(stored)
+            stored
+        }
+    }
+
+    /**
+     * Puts back an entry deleted with [deleteTransaction] and applies its balance effects again,
+     * so every affected account, goal, card and investment ends as it was before the delete.
+     * Returns false if that id is already in use or the row couldn't be saved.
+     */
+    suspend fun restoreDeletedTransaction(tx: Transaction): Boolean {
+        return database.withTransaction {
+            if (transactionDao.getTransactionById(tx.id) != null) return@withTransaction false
+            applyTransactionBalance(tx)
+            transactionDao.insertTransaction(tx)
+            true
         }
     }
 
@@ -435,7 +451,8 @@ class FinanceRepository(
      *
      * [dateMillis] is when the contribution happened, so a late entry counts in the right month.
      *
-     * Returns true when the goal is reached.
+     * Returns true when this contribution newly reaches the goal. Adding more after that
+     * returns false, so the "goal reached" message isn't shown again.
      */
     suspend fun addMoneyToGoal(
         goalId: Long,
@@ -463,7 +480,9 @@ class FinanceRepository(
             )
             applyTransactionBalance(tx)
             transactionDao.insertTransaction(tx)
-            goalDao.getGoalById(goalId)?.isTargetReached == true
+            val reachedNow = goalDao.getGoalById(goalId)?.isTargetReached == true
+            // Adding more to a goal that was already finished is not a new "goal reached".
+            reachedNow && !goal.isTargetReached
         }
     }
 
@@ -853,29 +872,30 @@ class FinanceRepository(
      * paused instead. Returns the number of entries made.
      */
     suspend fun postDueRecurring(today: Long = DateUtil.todayEpochDay()): Int {
-        var total = 0
-        while (true) {
-            // One batch per database transaction; a schedule started long ago takes a few.
-            val made = database.withTransaction {
-                var count = 0
-                for (rule in recurringDao.getDueRules(today)) {
-                    if (rule.askFirst || rule.hasEnded) continue
-                    val account = rule.accountId?.let { accountDao.getAccountById(it) }
-                    if (rule.accountId != null && (account == null || account.isArchived)) {
-                        recurringDao.updateRule(rule.copy(isPaused = true))
-                        continue
-                    }
-                    val dates = RecurringSchedule.dueDates(rule, LocalDate.ofEpochDay(today))
-                    if (dates.isEmpty()) continue
-                    dates.forEach { day -> recordRecurringEntry(rule, day.toEpochDay(), rule.amount) }
-                    val nextDue = RecurringSchedule.nextDate(rule, dates.last()).toEpochDay()
-                    recurringDao.updateRule(rule.copy(nextDueDay = nextDue))
-                    count += dates.size
+        val todayDate = try {
+            LocalDate.ofEpochDay(today)
+        } catch (_: Exception) {
+            return 0
+        }
+        return database.withTransaction {
+            var count = 0
+            for (rule in recurringDao.getDueRules(today)) {
+                if (rule.askFirst || rule.hasEnded) continue
+                val account = rule.accountId?.let { accountDao.getAccountById(it) }
+                if (rule.accountId != null && (account == null || account.isArchived)) {
+                    recurringDao.updateRule(rule.copy(isPaused = true))
+                    continue
                 }
-                count
+                // At most MAX_CATCH_UP recent dates, so a start far in the past can't freeze
+                // the app or fill it with years of entries. Older missed dates are skipped.
+                val dates = RecurringSchedule.recentDueDates(rule, todayDate)
+                if (dates.isEmpty()) continue
+                dates.forEach { day -> recordRecurringEntry(rule, day.toEpochDay(), rule.amount) }
+                val nextDue = RecurringSchedule.nextDueAfterCatchUp(rule, dates.last(), todayDate)
+                recurringDao.updateRule(rule.copy(nextDueDay = nextDue))
+                count += dates.size
             }
-            if (made == 0) return total
-            total += made
+            count
         }
     }
 
@@ -951,7 +971,11 @@ class FinanceRepository(
     )
 
     suspend fun importBackupJson(jsonString: String): Boolean = withContext(Dispatchers.IO) {
-        val data = BackupData.fromJsonString(jsonString) ?: return@withContext false
+        val data = try {
+            BackupData.parseBackupJson(jsonString)
+        } catch (_: Exception) {
+            return@withContext false
+        }
         importBackup(data)
     }
 
@@ -1025,7 +1049,7 @@ class FinanceRepository(
     }
 
     private suspend fun replaceBackupData(data: BackupData) {
-        val clean = data.withValidMoney()
+        val clean = data.withValidRestore()
         accountDao.clearAccounts()
         transactionDao.clearTransactions()
         budgetDao.clearBudgets()

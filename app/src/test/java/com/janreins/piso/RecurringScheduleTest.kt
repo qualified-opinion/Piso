@@ -90,6 +90,28 @@ class RecurringScheduleTest {
     }
 
     @Test
+    fun recentDueDatesKeepTheLatestCappedDates() {
+        val today = LocalDate.of(2026, 1, 1)
+        val longAgo = rule(RecurringRule.DAILY, LocalDate.of(2020, 1, 1))
+        val recent = RecurringSchedule.recentDueDates(longAgo, today)
+        assertEquals(RecurringSchedule.MAX_CATCH_UP, recent.size)
+        assertEquals(today, recent.last())
+        assertEquals(today.minusDays((RecurringSchedule.MAX_CATCH_UP - 1).toLong()), recent.first())
+        assertEquals(
+            today.plusDays(1).toEpochDay(),
+            RecurringSchedule.nextDueAfterCatchUp(longAgo, recent.last(), today)
+        )
+    }
+
+    @Test
+    fun previousMonthlyDateGoesBackToTheAnchorDay() {
+        assertEquals(
+            LocalDate.of(2026, 1, 31),
+            RecurringSchedule.previousDate(LocalDate.of(2026, 2, 28), RecurringRule.MONTHLY, 1, 31)
+        )
+    }
+
+    @Test
     fun firstDateOnOrAfterSkipsHandledDates() {
         val first = RecurringSchedule.firstDateOnOrAfter(
             LocalDate.of(2026, 1, 31), LocalDate.of(2026, 3, 1), RecurringRule.MONTHLY, 1, 31

@@ -1,6 +1,8 @@
 package com.janreins.piso.util
 
 import com.janreins.piso.data.models.Account
+import com.janreins.piso.data.models.CARD_PAYMENT_CATEGORY
+import com.janreins.piso.data.models.INVESTMENT_CATEGORY
 import com.janreins.piso.data.models.Transaction
 import com.janreins.piso.data.models.isCardPurchase
 import java.util.Locale
@@ -34,8 +36,9 @@ object CsvExporter {
                 }
                 val linkedTo = when {
                     tx.goalId != null || tx.goalFlow != null -> "Goal"
-                    tx.investmentId != null -> "Investment"
+                    tx.investmentId != null || tx.category == INVESTMENT_CATEGORY -> "Investment"
                     tx.isCardPurchase -> "Card purchase"
+                    tx.category == CARD_PAYMENT_CATEGORY -> "Card payment"
                     tx.debtId != null -> "Debt"
                     else -> ""
                 }

@@ -11,7 +11,7 @@ import com.janreins.piso.data.local.UserProfile
 import com.janreins.piso.data.local.UserProfileManager
 import com.janreins.piso.data.models.BackupData
 import com.janreins.piso.data.models.BackupSummary
-import com.janreins.piso.data.models.withValidMoney
+import com.janreins.piso.data.models.withValidRestore
 import com.janreins.piso.data.models.UserCategory
 import com.janreins.piso.data.models.UserSubcategory
 import com.janreins.piso.data.repository.BackupSafety
@@ -57,12 +57,10 @@ data class BackupImportState(
 
 /** Reads backup text that isn't password-protected, or explains why it can't be restored. */
 internal fun parseBackupText(text: String): BackupImportState {
-    val data = BackupData.fromJsonString(text)
-        ?: return BackupImportState(error = "This is not a valid Piso backup.")
     return try {
-        BackupImportState(data = data.withValidMoney())
+        BackupImportState(data = BackupData.parseBackupJson(text).withValidRestore())
     } catch (e: IllegalArgumentException) {
-        BackupImportState(error = e.message ?: "This backup has an invalid amount.")
+        BackupImportState(error = e.message ?: "This is not a valid Piso backup.")
     }
 }
 
@@ -74,6 +72,11 @@ internal fun unlockBackupText(lockedText: String, password: CharArray): BackupIm
 } catch (_: IllegalArgumentException) {
     BackupImportState(error = "This protected backup is damaged or from a newer Piso.")
 }
+
+/** After Clear All Data: mention undo only when a safety copy was actually saved. */
+internal fun clearAllDataMessage(undoAvailable: Boolean): String =
+    if (undoAvailable) "All data cleared. You can undo this once from Settings."
+    else "All data cleared."
 
 private const val MAX_BACKUP_BYTES = 20 * 1024 * 1024
 private class BackupTooLargeException : IOException()
@@ -404,7 +407,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             try {
                 repository.clearAllData()
                 refreshUndoRestore()
-                showMessage("All data cleared. You can undo this once from Settings.")
+                showMessage(clearAllDataMessage(repository.hasUndoRestore()))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
