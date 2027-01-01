@@ -90,16 +90,28 @@ class RecurringViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             repository.insertRecurringRule(rule)
             // A start date today or in the past is recorded straight away.
-            val made = repository.postDueRecurring()
-            showMessage(if (made > 0) "Schedule saved, ${entriesText(made)} added" else "Schedule saved")
+            val catchUp = repository.postDueRecurring()
+            showMessage(
+                when {
+                    catchUp.skipped > 0 -> "Schedule saved. ${catchUp.message()}"
+                    catchUp.made > 0 -> "Schedule saved, ${entriesText(catchUp.made)} added"
+                    else -> "Schedule saved"
+                }
+            )
         }
     }
 
     fun updateRule(rule: RecurringRule) {
         viewModelScope.launch {
             repository.updateRecurringRule(rule)
-            val made = repository.postDueRecurring()
-            showMessage(if (made > 0) "Schedule updated, ${entriesText(made)} added" else "Schedule updated")
+            val catchUp = repository.postDueRecurring()
+            showMessage(
+                when {
+                    catchUp.skipped > 0 -> "Schedule updated. ${catchUp.message()}"
+                    catchUp.made > 0 -> "Schedule updated, ${entriesText(catchUp.made)} added"
+                    else -> "Schedule updated"
+                }
+            )
         }
     }
 

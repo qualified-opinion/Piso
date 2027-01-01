@@ -35,8 +35,10 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -270,6 +272,32 @@ fun PisoApp(
             recurringViewModel.messageEvent
         ).collectLatest { message ->
             snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    // After a delete, offer Undo on the same snackbar host. Restoring puts the entry and
+    // every affected balance back exactly as they were.
+    LaunchedEffect(Unit) {
+        activityViewModel.undoDeleteEvent.collect { deleted ->
+            val result = snackbarHostState.showSnackbar(
+                message = "Entry deleted",
+                actionLabel = "Undo",
+                duration = SnackbarDuration.Long
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                activityViewModel.undoDelete(deleted)
+            }
+        }
+    }
+
+    // Clear All Data, restore and undo-restore replace the ledger, so a waiting Undo must go.
+    LaunchedEffect(Unit) {
+        merge(
+            settingsViewModel.ledgerReplacedEvent,
+            appViewModel.ledgerReplacedEvent
+        ).collect {
+            val current = snackbarHostState.currentSnackbarData
+            if (current?.visuals?.actionLabel == "Undo") current.dismiss()
         }
     }
 

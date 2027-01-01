@@ -237,7 +237,7 @@ fun InvestScreen(
                                     Spacer(modifier = Modifier.width(4.dp))
                                     IconButton(
                                         onClick = { investmentToDelete = item },
-                                        modifier = Modifier.size(32.dp)
+                                        modifier = Modifier.size(48.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Delete,

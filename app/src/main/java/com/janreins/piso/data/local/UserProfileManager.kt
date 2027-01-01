@@ -268,9 +268,21 @@ class UserProfileManager(
         @Volatile
         private var INSTANCE: UserProfileManager? = null
 
+        /**
+         * Test-only clock for lockout remaining time. Production code leaves this null so
+         * lockout still uses [SystemClock.elapsedRealtime].
+         */
+        @Volatile
+        internal var elapsedRealtimeForTests: (() -> Long)? = null
+
         fun getInstance(context: Context): UserProfileManager {
             return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: UserProfileManager(context.applicationContext).also { INSTANCE = it }
+                INSTANCE ?: UserProfileManager(
+                    context.applicationContext,
+                    elapsedRealtime = {
+                        elapsedRealtimeForTests?.invoke() ?: SystemClock.elapsedRealtime()
+                    }
+                ).also { INSTANCE = it }
             }
         }
     }

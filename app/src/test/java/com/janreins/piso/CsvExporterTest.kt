@@ -48,6 +48,49 @@ class CsvExporterTest {
     }
 
     @Test
+    fun leftoverInvestmentAndCardMovesKeepTheirLinkedNames() {
+        val accounts = listOf(Account(id = 1, name = "Wallet", kind = "Cash", balance = 0.0))
+        val buy = Transaction(
+            id = 1, dateMillis = 1_900_000_000_000, type = "TRANSFER", category = "Investment",
+            amount = 500.0, accountId = 1
+        )
+        val payment = Transaction(
+            id = 2, dateMillis = 2_000_000_000_000, type = "TRANSFER", category = "Card payment",
+            amount = 200.0, accountId = 1
+        )
+        val lines = CsvExporter.transactionsToCsv(listOf(buy, payment), accounts)
+            .removePrefix("\uFEFF")
+            .trimEnd()
+            .split("\r\n")
+        assertTrue(lines[1].endsWith("Investment"))
+        assertTrue(lines[2].endsWith("Card payment"))
+    }
+
+    @Test
+    fun ordinaryEntriesInInvestmentOrCardCategoriesAreNotRelabelled() {
+        val accounts = listOf(Account(id = 1, name = "Wallet", kind = "Cash", balance = 0.0))
+        val expense = Transaction(
+            id = 1, dateMillis = 1_900_000_000_000, type = "EXPENSE", category = "Investment",
+            amount = 50.0, accountId = 1
+        )
+        val income = Transaction(
+            id = 2, dateMillis = 2_000_000_000_000, type = "INCOME", category = "Card payment",
+            amount = 20.0, accountId = 1
+        )
+        val purchase = Transaction(
+            id = 3, dateMillis = 2_100_000_000_000, type = "EXPENSE", category = "Investment",
+            amount = 80.0, debtId = 4, debtFlow = "CHARGE"
+        )
+        val lines = CsvExporter.transactionsToCsv(listOf(expense, income, purchase), accounts)
+            .removePrefix("\uFEFF")
+            .trimEnd()
+            .split("\r\n")
+        assertTrue(lines[1].endsWith(","))
+        assertTrue(lines[2].endsWith(","))
+        assertTrue(lines[3].endsWith("Card purchase"))
+    }
+
+    @Test
     fun escape_quotesSeparatorsAndNeutralisesFormulas() {
         assertEquals("\"Lunch, coffee\"", CsvExporter.escape("Lunch, coffee"))
         assertEquals("\"Say \"\"hi\"\"\"", CsvExporter.escape("Say \"hi\""))

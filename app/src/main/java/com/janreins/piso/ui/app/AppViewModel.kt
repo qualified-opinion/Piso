@@ -135,6 +135,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (!profileManager.canResetFromLockScreen()) return
         viewModelScope.launch {
             repository.clearAllData(keepUndo = false)
+            _ledgerReplacedEvent.emit(Unit)
             withContext(Dispatchers.IO) { backupSafety.deleteAllBestEffort() }
             profileManager.clearProfile()
             FingerprintAuth.deleteKey()
@@ -154,10 +155,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun postDueRecurring() {
         viewModelScope.launch {
-            val made = recurringMutex.withLock { repository.postDueRecurring() }
-            if (made > 0) {
-                showMessage(if (made == 1) "1 recurring entry added" else "$made recurring entries added")
-            }
+            val result = recurringMutex.withLock { repository.postDueRecurring() }
+            result.message()?.let { showMessage(it) }
         }
     }
 
@@ -167,6 +166,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _moreSubScreen = MutableStateFlow<MoreSubScreen?>(null)
     val moreSubScreen: StateFlow<MoreSubScreen?> = _moreSubScreen.asStateFlow()
+
+    private val _ledgerReplacedEvent = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val ledgerReplacedEvent: SharedFlow<Unit> = _ledgerReplacedEvent.asSharedFlow()
 
     fun selectTab(tab: MainTab) {
         _currentTab.value = tab

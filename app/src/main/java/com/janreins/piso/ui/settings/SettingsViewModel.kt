@@ -11,7 +11,7 @@ import com.janreins.piso.data.local.UserProfile
 import com.janreins.piso.data.local.UserProfileManager
 import com.janreins.piso.data.models.BackupData
 import com.janreins.piso.data.models.BackupSummary
-import com.janreins.piso.data.models.withValidMoney
+import com.janreins.piso.data.models.withValidRestore
 import com.janreins.piso.data.models.UserCategory
 import com.janreins.piso.data.models.UserSubcategory
 import com.janreins.piso.data.repository.BackupSafety
@@ -57,12 +57,10 @@ data class BackupImportState(
 
 /** Reads backup text that isn't password-protected, or explains why it can't be restored. */
 internal fun parseBackupText(text: String): BackupImportState {
-    val data = BackupData.fromJsonString(text)
-        ?: return BackupImportState(error = "This is not a valid Piso backup.")
     return try {
-        BackupImportState(data = data.withValidMoney())
+        BackupImportState(data = BackupData.parseBackupJson(text).withValidRestore())
     } catch (e: IllegalArgumentException) {
-        BackupImportState(error = e.message ?: "This backup has an invalid amount.")
+        BackupImportState(error = e.message ?: "This is not a valid Piso backup.")
     }
 }
 
@@ -75,6 +73,11 @@ internal fun unlockBackupText(lockedText: String, password: CharArray): BackupIm
     BackupImportState(error = "This protected backup is damaged or from a newer Piso.")
 }
 
+/** After Clear All Data: mention undo only when a safety copy was actually saved. */
+internal fun clearAllDataMessage(undoAvailable: Boolean): String =
+    if (undoAvailable) "All data cleared. You can undo this once from Settings."
+    else "All data cleared."
+
 private const val MAX_BACKUP_BYTES = 20 * 1024 * 1024
 private class BackupTooLargeException : IOException()
 
@@ -82,7 +85,8 @@ data class SettingsUiState(
     val isLoading: Boolean = true,
     val userProfile: UserProfile = UserProfile(),
     val categories: List<UserCategory> = emptyList(),
-    val subcategories: List<UserSubcategory> = emptyList()
+    val subcategories: List<UserSubcategory> = emptyList(),
+    val hasMoneyData: Boolean = false
 )
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -96,6 +100,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     private val _messageEvent = MutableSharedFlow<String>()
     val messageEvent: SharedFlow<String> = _messageEvent.asSharedFlow()
+
+    private val _ledgerReplacedEvent = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val ledgerReplacedEvent: SharedFlow<Unit> = _ledgerReplacedEvent.asSharedFlow()
 
     private var restoreInProgress = false
     private var reviewJob: Job? = null
@@ -135,15 +142,24 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     val uiState: StateFlow<SettingsUiState> = combine(
         userProfile,
         categories,
-        subcategories
-    ) { profile, cats, subs ->
+        subcategories,
+        repository.allAccounts,
+        repository.allTransactions
+    ) { profile, cats, subs, accounts, transactions ->
         SettingsUiState(
             isLoading = false,
             userProfile = profile,
             categories = cats,
-            subcategories = subs
+            subcategories = subs,
+            hasMoneyData = accounts.isNotEmpty() || transactions.isNotEmpty()
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SettingsUiState())
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        // Keep the real profile on the first frame so Change PIN and Remove PIN are there
+        // before the account and entry flows emit.
+        SettingsUiState(userProfile = profileManager.userProfile.value)
+    )
 
     // --- Profile & PIN Actions ---
     fun updateDisplayName(name: String) {
@@ -290,6 +306,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 password.fill('\u0000')
             }
             _backupImportState.value = result
+            // A decrypted file that then fails the restore checks closes the password dialog.
+            if (!result.needsPassword) result.error?.let { showMessage(it) }
         }
     }
 
@@ -350,6 +368,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 }
                 if (success) {
                     refreshUndoRestore()
+                    _ledgerReplacedEvent.emit(Unit)
                     showMessage("Data restored successfully. Undo restore is available.")
                 } else {
                     showMessage("Restore failed. Your current data was kept. Check the backup and available storage.")
@@ -373,6 +392,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 } catch (e: Exception) {
                     false
                 }
+                if (success) _ledgerReplacedEvent.emit(Unit)
                 showMessage(if (success) "Undo ${confirmed.action} complete. Previous data restored."
                     else "Couldn't undo ${confirmed.action}. Your current data was kept.")
                 refreshUndoRestore()
@@ -404,7 +424,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             try {
                 repository.clearAllData()
                 refreshUndoRestore()
-                showMessage("All data cleared. You can undo this once from Settings.")
+                _ledgerReplacedEvent.emit(Unit)
+                showMessage(clearAllDataMessage(repository.hasUndoRestore()))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

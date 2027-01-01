@@ -420,7 +420,7 @@ private fun CategoryListItem(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
                         onClick = onRenameCategory,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Edit,
@@ -432,7 +432,7 @@ private fun CategoryListItem(
 
                     IconButton(
                         onClick = onToggleArchiveCategory,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = if (category.isArchived) Icons.Default.Unarchive else Icons.Default.Archive,
@@ -444,7 +444,7 @@ private fun CategoryListItem(
 
                     IconButton(
                         onClick = onToggleExpand,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
@@ -526,7 +526,7 @@ private fun CategoryListItem(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         IconButton(
                                             onClick = { onRenameSubcategory(sub) },
-                                            modifier = Modifier.size(28.dp)
+                                            modifier = Modifier.size(48.dp)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Edit,
@@ -537,7 +537,7 @@ private fun CategoryListItem(
                                         }
                                         IconButton(
                                             onClick = { onToggleArchiveSubcategory(sub) },
-                                            modifier = Modifier.size(28.dp)
+                                            modifier = Modifier.size(48.dp)
                                         ) {
                                             Icon(
                                                 imageVector = if (sub.isArchived) Icons.Default.Unarchive else Icons.Default.Archive,
