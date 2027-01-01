@@ -153,7 +153,13 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             subcategories = subs,
             hasMoneyData = accounts.isNotEmpty() || transactions.isNotEmpty()
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SettingsUiState())
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        // Keep the real profile on the first frame so Change PIN and Remove PIN are there
+        // before the account and entry flows emit.
+        SettingsUiState(userProfile = profileManager.userProfile.value)
+    )
 
     // --- Profile & PIN Actions ---
     fun updateDisplayName(name: String) {

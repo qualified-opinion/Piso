@@ -48,6 +48,9 @@ class PinLockoutDialogsTest {
         compose.onNodeWithTag("more_screen_content").performScrollToNode(hasTestTag("more_settings_button"))
         compose.onNodeWithTag("more_settings_button").performClick()
         compose.onNodeWithTag("settings_screen").assertIsDisplayed()
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasTestTag("change_pin_button")).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     private fun startLockout() {
