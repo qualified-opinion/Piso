@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,8 +66,10 @@ fun RecurringDialog(
     onPauseToggle: ((RecurringRule) -> Unit)? = null,
     onDelete: ((RecurringRule) -> Unit)? = null
 ) {
-    var type by remember { mutableStateOf(initialRule?.type ?: "EXPENSE") }
-    var amountText by remember {
+    // What Jan has typed or picked is saveable, so it's still here after Piso locks or the phone
+    // rotates. Open menus and error messages aren't.
+    var type by rememberSaveable { mutableStateOf(initialRule?.type ?: "EXPENSE") }
+    var amountText by rememberSaveable {
         mutableStateOf(initialRule?.let { CurrencyUtil.formatInputAmount(it.amount) } ?: "")
     }
 
@@ -83,7 +86,7 @@ fun RecurringDialog(
             ?: categories.firstOrNull { it.kind.equals(ruleType, ignoreCase = true) && !it.isArchived }?.name
             ?: (if (ruleType == "INCOME") Categories.INCOME.first() else Categories.EXPENSE.first())
 
-    var category by remember { mutableStateOf(defaultCategoryFor(type)) }
+    var category by rememberSaveable { mutableStateOf(defaultCategoryFor(type)) }
     val availableSubcategories = remember(subcategories, category, type) {
         subcategories.filter {
             it.parentCategoryName.equals(category, ignoreCase = true) &&
@@ -91,26 +94,26 @@ fun RecurringDialog(
                 !it.isArchived
         }.map { it.name }
     }
-    var subcategory by remember(category) {
+    var subcategory by rememberSaveable(category) {
         mutableStateOf(
             if (category.equals(initialRule?.category, ignoreCase = true)) initialRule?.subcategory ?: "" else ""
         )
     }
-    var note by remember { mutableStateOf(initialRule?.note ?: "") }
+    var note by rememberSaveable { mutableStateOf(initialRule?.note ?: "") }
 
     val pickerAccounts = remember(accounts) { accounts.forPicker(initialRule?.accountId) }
-    var accountId by remember { mutableStateOf(initialRule?.accountId ?: pickerAccounts.firstOrNull()?.id) }
+    var accountId by rememberSaveable { mutableStateOf(initialRule?.accountId ?: pickerAccounts.firstOrNull()?.id) }
 
-    var frequency by remember { mutableStateOf(initialRule?.frequency ?: RecurringRule.MONTHLY) }
-    var intervalText by remember { mutableStateOf((initialRule?.intervalCount ?: 1).toString()) }
-    var startMillis by remember {
+    var frequency by rememberSaveable { mutableStateOf(initialRule?.frequency ?: RecurringRule.MONTHLY) }
+    var intervalText by rememberSaveable { mutableStateOf((initialRule?.intervalCount ?: 1).toString()) }
+    var startMillis by rememberSaveable {
         mutableLongStateOf(initialRule?.let { DateUtil.epochDayToMillis(it.startDay) } ?: System.currentTimeMillis())
     }
-    var hasEndDate by remember { mutableStateOf(initialRule?.endDay != null) }
-    var endMillis by remember {
+    var hasEndDate by rememberSaveable { mutableStateOf(initialRule?.endDay != null) }
+    var endMillis by rememberSaveable {
         mutableLongStateOf(initialRule?.endDay?.let(DateUtil::epochDayToMillis) ?: System.currentTimeMillis())
     }
-    var askFirst by remember { mutableStateOf(initialRule?.askFirst ?: false) }
+    var askFirst by rememberSaveable { mutableStateOf(initialRule?.askFirst ?: false) }
 
     var categoryExpanded by remember { mutableStateOf(false) }
     var subcategoryExpanded by remember { mutableStateOf(false) }

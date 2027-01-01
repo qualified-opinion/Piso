@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,11 +74,21 @@ fun DebtsScreen(
 
     val totalRemainingDebt = remember(debts) { debts.sumOf { it.amountOwed() } }
 
-    var showAddDialog by remember { mutableStateOf(false) }
-    var debtToEdit by remember { mutableStateOf<Debt?>(null) }
+    // Saveable, so an open form comes back after Piso locks or the phone rotates.
+    var showAddDialog by rememberSaveable { mutableStateOf(false) }
+    var debtToEditId by rememberSaveable { mutableStateOf<Long?>(null) }
     var debtToDelete by remember { mutableStateOf<Debt?>(null) }
-    var debtToRecordPayment by remember { mutableStateOf<Debt?>(null) }
-    var cardForPurchase by remember { mutableStateOf<Debt?>(null) }
+    var debtToRecordPaymentId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var cardForPurchaseId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val debtToEdit = remember(debtToEditId, debts) {
+        debtToEditId?.let { id -> debts.firstOrNull { it.id == id } }
+    }
+    val debtToRecordPayment = remember(debtToRecordPaymentId, debts) {
+        debtToRecordPaymentId?.let { id -> debts.firstOrNull { it.id == id } }
+    }
+    val cardForPurchase = remember(cardForPurchaseId, debts) {
+        cardForPurchaseId?.let { id -> debts.firstOrNull { it.id == id } }
+    }
 
     Scaffold(
         modifier = modifier.testTag("debts_screen"),
@@ -210,7 +221,7 @@ fun DebtsScreen(
 
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     IconButton(
-                                        onClick = { debtToEdit = debt },
+                                        onClick = { debtToEditId = debt.id },
                                         modifier = Modifier.size(32.dp)
                                     ) {
                                         Icon(
@@ -284,7 +295,7 @@ fun DebtsScreen(
                             if (debt.tracksPurchases) {
                                 Spacer(modifier = Modifier.height(12.dp))
                                 OutlinedButton(
-                                    onClick = { cardForPurchase = debt },
+                                    onClick = { cardForPurchaseId = debt.id },
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(44.dp)
@@ -300,7 +311,7 @@ fun DebtsScreen(
                             if (!debt.isPaidOff) {
                                 Spacer(modifier = Modifier.height(if (debt.tracksPurchases) 8.dp else 12.dp))
                                 Button(
-                                    onClick = { debtToRecordPayment = debt },
+                                    onClick = { debtToRecordPaymentId = debt.id },
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(44.dp)
@@ -342,10 +353,10 @@ fun DebtsScreen(
         DebtDialog(
             initialDebt = currentDebt,
             hasRecordedPurchases = transactions.any { it.debtId == currentDebt.id && it.isCardPurchase },
-            onDismiss = { debtToEdit = null },
+            onDismiss = { debtToEditId = null },
             onSave = { updatedDebt, seenRemaining ->
                 viewModel.updateDebt(updatedDebt, seenRemaining)
-                debtToEdit = null
+                debtToEditId = null
             }
         )
     }
@@ -355,10 +366,10 @@ fun DebtsScreen(
         DebtPaymentDialog(
             debt = targetDebt,
             accounts = accounts,
-            onDismiss = { debtToRecordPayment = null },
+            onDismiss = { debtToRecordPaymentId = null },
             onConfirmPayment = { amount, fromAccId, dateMillis ->
                 viewModel.recordDebtPayment(targetDebt.id, amount, fromAccId, dateMillis)
-                debtToRecordPayment = null
+                debtToRecordPaymentId = null
             }
         )
     }
@@ -369,10 +380,10 @@ fun DebtsScreen(
             card = card,
             categories = uiState.categories,
             subcategories = uiState.subcategories,
-            onDismiss = { cardForPurchase = null },
+            onDismiss = { cardForPurchaseId = null },
             onConfirm = { amount, category, subcategory, note, dateMillis ->
                 viewModel.recordCardPurchase(card.id, amount, category, subcategory, note, dateMillis)
-                cardForPurchase = null
+                cardForPurchaseId = null
             }
         )
     }

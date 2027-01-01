@@ -80,7 +80,8 @@ fun MoreScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 16.dp)
+                .testTag("more_screen_content"),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {

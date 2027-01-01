@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -54,11 +55,11 @@ fun CardPurchaseDialog(
     onConfirm: (amount: Double, category: String, subcategory: String, note: String, dateMillis: Long) -> Unit
 ) {
     val categoryNames = remember(categories) { purchaseCategories(categories) }
-    var amountText by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf(categoryNames.first()) }
-    var subcategory by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    var dateMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var amountText by rememberSaveable { mutableStateOf("") }
+    var category by rememberSaveable { mutableStateOf(categoryNames.first()) }
+    var subcategory by rememberSaveable { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf("") }
+    var dateMillis by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
     var categoryExpanded by remember { mutableStateOf(false) }
     var subcategoryExpanded by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }

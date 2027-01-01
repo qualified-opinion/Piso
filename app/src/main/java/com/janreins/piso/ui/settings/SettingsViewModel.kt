@@ -155,6 +155,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         return profileManager.verifyPin(pin)
     }
 
+    fun getLockoutRemainingSeconds(): Int {
+        return profileManager.getLockoutRemainingSeconds()
+    }
+
     fun setPin(pin: String) {
         profileManager.setPin(pin)
         showMessage("PIN set successfully")

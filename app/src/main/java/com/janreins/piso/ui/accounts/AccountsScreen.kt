@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,10 +73,17 @@ fun AccountsScreen(
     val archivedAccounts = remember(accounts) { accounts.filter { it.isArchived } }
     var showArchived by remember { mutableStateOf(false) }
 
-    var showAddDialog by remember { mutableStateOf(false) }
-    var accountToEdit by remember { mutableStateOf<Account?>(null) }
+    // Saveable, so an open form comes back after Piso locks or the phone rotates.
+    var showAddDialog by rememberSaveable { mutableStateOf(false) }
+    var accountToEditId by rememberSaveable { mutableStateOf<Long?>(null) }
     var accountToDelete by remember { mutableStateOf<Account?>(null) }
-    var accountToAdjust by remember { mutableStateOf<Account?>(null) }
+    var accountToAdjustId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val accountToEdit = remember(accountToEditId, accounts) {
+        accountToEditId?.let { id -> accounts.firstOrNull { it.id == id } }
+    }
+    val accountToAdjust = remember(accountToAdjustId, accounts) {
+        accountToAdjustId?.let { id -> accounts.firstOrNull { it.id == id } }
+    }
 
     val groupedAccounts = remember(activeAccounts) {
         activeAccounts.groupBy { it.kind }
@@ -179,7 +187,7 @@ fun AccountsScreen(
                         items(kindAccounts, key = { it.id }) { account ->
                             PisoCard(
                                 contentPadding = 16.dp,
-                                onClick = { accountToEdit = account }
+                                onClick = { accountToEditId = account.id }
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -278,7 +286,7 @@ fun AccountsScreen(
                             items(archivedAccounts, key = { it.id }) { account ->
                                 PisoCard(
                                     contentPadding = 16.dp,
-                                    onClick = { accountToEdit = account }
+                                    onClick = { accountToEditId = account.id }
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -331,18 +339,18 @@ fun AccountsScreen(
     accountToEdit?.let { currentAccount ->
         AccountDialog(
             initialAccount = currentAccount,
-            onDismiss = { accountToEdit = null },
+            onDismiss = { accountToEditId = null },
             onSave = { updatedAccount ->
                 viewModel.updateAccount(updatedAccount)
-                accountToEdit = null
+                accountToEditId = null
             },
             onAdjustBalance = {
-                accountToEdit = null
-                accountToAdjust = currentAccount
+                accountToEditId = null
+                accountToAdjustId = currentAccount.id
             },
             onToggleArchived = {
                 viewModel.setArchived(currentAccount, !currentAccount.isArchived)
-                accountToEdit = null
+                accountToEditId = null
             }
         )
     }
@@ -351,10 +359,10 @@ fun AccountsScreen(
     accountToAdjust?.let { targetAccount ->
         AdjustBalanceDialog(
             account = targetAccount,
-            onDismiss = { accountToAdjust = null },
+            onDismiss = { accountToAdjustId = null },
             onConfirm = { newBalance, dateMillis ->
                 viewModel.adjustBalance(targetAccount.id, newBalance, dateMillis)
-                accountToAdjust = null
+                accountToAdjustId = null
             }
         )
     }

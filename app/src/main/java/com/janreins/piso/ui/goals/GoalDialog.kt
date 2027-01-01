@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -42,15 +43,17 @@ fun GoalDialog(
     onDismiss: () -> Unit,
     onSave: (Goal, seenCurrent: Double?) -> Unit
 ) {
-    var name by remember { mutableStateOf(initialGoal?.name ?: "") }
-    var targetText by remember {
+    // What Jan has typed or picked is saveable, so it's still here after Piso locks or the phone
+    // rotates. Open menus and error messages aren't.
+    var name by rememberSaveable { mutableStateOf(initialGoal?.name ?: "") }
+    var targetText by rememberSaveable {
         mutableStateOf(if (initialGoal != null) CurrencyUtil.formatInputAmount(initialGoal.targetAmount) else "")
     }
-    var currentText by remember {
+    var currentText by rememberSaveable {
         mutableStateOf(if (initialGoal != null) CurrencyUtil.formatInputAmount(initialGoal.savedAmount()) else "")
     }
     val pickerAccounts = remember(accounts) { accounts.forPicker(initialGoal?.accountId) }
-    var selectedAccountId by remember {
+    var selectedAccountId by rememberSaveable {
         mutableStateOf(initialGoal?.accountId)
     }
 

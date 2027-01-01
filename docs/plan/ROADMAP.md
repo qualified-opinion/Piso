@@ -1,6 +1,6 @@
 # Piso roadmap
 
-Updated 2027-01-01. Main is at `bd4fbf5` (PR #30). The latest release is v1.0.10 (2026-12-25), published by Jan and built from that commit.
+Updated 2027-01-01. Main is at `063798c` (PR #31). The latest release is v1.0.10 (2026-12-25), published by Jan and built from `bd4fbf5`.
 
 ## What Piso is
 Piso is Jan's private, offline personal finance tracker for Android, covering accounts, transactions, budgets, goals, debts and investments in pesos. It's built with Kotlin, Compose and Room, and it has a PIN lock, `FLAG_SECURE` and no network access. Backups are JSON export and import, and CSV export.
@@ -22,7 +22,8 @@ Piso is Jan's private, offline personal finance tracker for Android, covering ac
 - **Also done:** B19 improves the look and feel: readable dark mode, visible field borders, no purple tints, no blank band at the top, Activity grouped by day (no database change, PR #26). Released in v1.0.8.
 - **Also done:** seven scan findings from 13 November, including card-deleted edits, debt double-count and the order entries are deleted in (PR #27). Released in v1.0.9.
 - **Also done:** B20 keeps a goal's saved amount right whatever order its entries are deleted in (PR #28). B21 keeps a half-typed entry when Piso locks and starts with the account last used (PR #29). B22 lets Activity find amounts typed with a comma and names goal, card and investment moves on Home (PR #30). Released in v1.0.10.
-- **In progress:** Pack A stops an old investment buy or sale, or a card payment, from shifting another account after that investment or card is deleted (no database change).
+- **Also done:** Pack A stops an old investment buy or sale, or a card payment, from shifting another account after that investment or card is deleted (no database change, PR #31).
+- **In progress:** Pack B keeps a half-filled goal, debt, card, account, budget, investment or recurring form through a lock, asks only for the password when a pasted backup needs one, and shows the lockout wait in Change PIN and Remove PIN (no database change).
 
 ## Status table
 
@@ -54,7 +55,8 @@ Piso is Jan's private, offline personal finance tracker for Android, covering ac
 | B20 | `fix/piso-b20-goal-amounts` | P27 goal amount drift, P28 hand-set completed mark (no schema change) | Merged, PR #28, `4fe7902` | [batch20](handoffs/batch20-goal-amounts.md) |
 | B21 | `fix/piso-b21-keep-entry` | U17 keep a half-typed entry, U18 start with the account last used (no schema change) | Merged, PR #29, `476be61` | [batch21](handoffs/batch21-keep-entry.md) |
 | B22 | `fix/piso-b22-find-and-name` | U19 search amounts as they're shown, U20 clearer names in Home's Recent activity (no schema change) | Merged, PR #30, `bd4fbf5` | [batch22](handoffs/batch22-find-and-name.md) |
-| Pack A | `fix/one-sided-transfer-balance` | Old investment and card entries stay one-sided after that record is deleted (no schema change) | In PR | none |
+| Pack A | `fix/one-sided-transfer-balance` | Old investment and card entries stay one-sided after that record is deleted (no schema change) | Merged, PR #31, `063798c` | none |
+| Pack B | `feat/forms-survive-lock` | Keep half-filled forms through the lock, plus backup and PIN messages (no schema change) | In PR | none |
 
 B1 to B4 ran in the order B3, B1, B2, B4. B7 goes before B8, because B8 reuses B7's date field.
 
