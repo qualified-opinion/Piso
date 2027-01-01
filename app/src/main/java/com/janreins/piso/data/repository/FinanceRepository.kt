@@ -898,6 +898,7 @@ class FinanceRepository(
         return database.withTransaction {
             var made = 0
             var skipped = 0
+            var postedSchedules = 0
             val skippedNames = mutableListOf<String>()
             for (rule in recurringDao.getDueRules(today)) {
                 if (rule.askFirst || rule.hasEnded) continue
@@ -913,12 +914,13 @@ class FinanceRepository(
                 val nextDue = RecurringSchedule.nextDueAfterCatchUp(rule, dates.last(), todayDate)
                 recurringDao.updateRule(rule.copy(nextDueDay = nextDue))
                 made += dates.size
+                postedSchedules++
                 if (skippedHere > 0) {
                     skipped += skippedHere
                     skippedNames += rule.note.ifBlank { rule.category }
                 }
             }
-            RecurringCatchUp(made, skipped, skippedNames)
+            RecurringCatchUp(made, skipped, skippedNames, postedSchedules)
         }
     }
 
@@ -1142,14 +1144,22 @@ class FinanceRepository(
 data class RecurringCatchUp(
     val made: Int = 0,
     val skipped: Int = 0,
-    val skippedScheduleNames: List<String> = emptyList()
+    val skippedScheduleNames: List<String> = emptyList(),
+    val postedScheduleCount: Int = 0
 ) {
     fun message(): String? {
         if (made == 0 && skipped == 0) return null
         if (skipped > 0) {
             val added = if (made == 1) "Added 1 entry" else "Added $made entries"
-            val forSchedule = skippedScheduleNames.singleOrNull()?.let { " for $it" }.orEmpty()
-            return "$added$forSchedule; older dates were skipped"
+            val skippedText = if (skipped == 1) "1 older date was skipped" else "$skipped older dates were skipped"
+            // Name the schedule only when it is the only one that posted, so a total from
+            // several schedules is not attributed to the one that hit the cap.
+            val forSchedule = if (postedScheduleCount == 1) {
+                skippedScheduleNames.singleOrNull()?.let { " for $it" }.orEmpty()
+            } else {
+                ""
+            }
+            return "$added$forSchedule; $skippedText"
         }
         return if (made == 1) "1 recurring entry added" else "$made recurring entries added"
     }

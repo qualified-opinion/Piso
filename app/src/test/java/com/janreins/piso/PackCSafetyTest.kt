@@ -14,6 +14,7 @@ import com.janreins.piso.data.models.Transaction
 import com.janreins.piso.data.models.amountOwed
 import com.janreins.piso.data.repository.BackupSafety
 import com.janreins.piso.data.repository.FinanceRepository
+import com.janreins.piso.data.repository.RecurringCatchUp
 import com.janreins.piso.ui.activity.deleteTransactionConfirmMessage
 import com.janreins.piso.ui.goals.goalAddMoneyMessage
 import com.janreins.piso.ui.settings.clearAllDataMessage
@@ -132,9 +133,9 @@ class PackCSafetyTest {
         val catchUp = repository.postDueRecurring(today = today)
         val elapsedMs = (System.nanoTime() - started) / 1_000_000
         assertEquals(RecurringSchedule.MAX_CATCH_UP, catchUp.made)
-        assertTrue(catchUp.skipped > 0)
+        assertTrue(catchUp.skipped > 1)
         assertEquals(
-            "Added 400 entries for Transport; older dates were skipped",
+            "Added 400 entries for Transport; ${catchUp.skipped} older dates were skipped",
             catchUp.message()
         )
         assertEquals(RecurringSchedule.MAX_CATCH_UP, repository.allTransactions.first().size)
@@ -143,6 +144,62 @@ class PackCSafetyTest {
         assertEquals(
             today + 1,
             database.recurringDao().getAllRules().first().single().nextDueDay
+        )
+    }
+
+    @Test
+    fun catchUpMessageDoesNotCreditEveryEntryToTheOneCappedSchedule() = runBlocking {
+        val wallet = repository.insertAccount(Account(name = "Wallet", kind = "Cash", balance = 100_000.0))
+        val today = LocalDate.of(2026, 1, 1)
+        val farStart = LocalDate.of(2010, 1, 1).toEpochDay()
+        repository.insertRecurringRule(
+            RecurringRule(
+                type = "EXPENSE",
+                category = "Transport",
+                amount = 1.0,
+                accountId = wallet,
+                frequency = RecurringRule.DAILY,
+                anchorDay = 1,
+                startDay = farStart,
+                nextDueDay = farStart
+            )
+        )
+        repository.insertRecurringRule(
+            RecurringRule(
+                type = "EXPENSE",
+                category = "Rent",
+                amount = 50.0,
+                accountId = wallet,
+                frequency = RecurringRule.MONTHLY,
+                anchorDay = 1,
+                startDay = today.toEpochDay(),
+                nextDueDay = today.toEpochDay()
+            )
+        )
+
+        val catchUp = repository.postDueRecurring(today = today.toEpochDay())
+        assertEquals(RecurringSchedule.MAX_CATCH_UP + 1, catchUp.made)
+        assertEquals(2, catchUp.postedScheduleCount)
+        assertEquals(listOf("Transport"), catchUp.skippedScheduleNames)
+        assertTrue(catchUp.skipped > 1)
+        val message = catchUp.message()!!
+        assertEquals(
+            "Added ${catchUp.made} entries; ${catchUp.skipped} older dates were skipped",
+            message
+        )
+        assertFalse(message.contains("for Transport"))
+    }
+
+    @Test
+    fun catchUpMessageUsesSingularWhenOneOlderDateWasSkipped() {
+        assertEquals(
+            "Added 1 entry for Rent; 1 older date was skipped",
+            RecurringCatchUp(
+                made = 1,
+                skipped = 1,
+                skippedScheduleNames = listOf("Rent"),
+                postedScheduleCount = 1
+            ).message()
         )
     }
 
@@ -244,6 +301,110 @@ class PackCSafetyTest {
         assertTrue(repository.restoreDeletedTransaction(deletedMove))
         assertEquals(afterGoalWallet, balance(wallet), 0.0)
         assertEquals(afterGoalSaved, database.goalDao().getGoalById(goalId)!!.currentAmount, 0.0)
+    }
+
+    @Test
+    fun undoIsRefusedWhenTheTransferDestinationIsGone() = runBlocking {
+        val wallet = repository.insertAccount(Account(name = "Wallet", kind = "Cash", balance = 1000.0))
+        val bank = repository.insertAccount(Account(name = "Bank", kind = "Bank", balance = 200.0))
+        repository.addTransaction(
+            Transaction(type = "TRANSFER", category = "Transfer", amount = 150.0, accountId = wallet, transferToId = bank)
+        )
+        val transfer = repository.allTransactions.first().single()
+        val deleted = repository.deleteTransaction(transfer)!!
+        assertEquals(1000.0, balance(wallet), 0.0)
+        assertEquals(200.0, balance(bank), 0.0)
+        assertTrue(repository.deleteAccount(database.accountDao().getAccountById(bank)!!))
+
+        assertFalse(repository.restoreDeletedTransaction(deleted))
+        assertTrue(repository.allTransactions.first().isEmpty())
+        assertEquals(1000.0, balance(wallet), 0.0)
+        assertNull(database.accountDao().getAccountById(bank))
+    }
+
+    @Test
+    fun undoIsRefusedWhenTheLinkedGoalIsGone() = runBlocking {
+        val wallet = repository.insertAccount(Account(name = "Wallet", kind = "Cash", balance = 1000.0))
+        val goalId = repository.insertGoal(Goal(name = "Phone", targetAmount = 2000.0))
+        repository.addMoneyToGoal(goalId, 400.0, wallet)
+        val move = repository.allTransactions.first().single()
+        val deleted = repository.deleteTransaction(move)!!
+        assertEquals(1000.0, balance(wallet), 0.0)
+        repository.deleteGoal(database.goalDao().getGoalById(goalId)!!)
+
+        assertFalse(repository.restoreDeletedTransaction(deleted))
+        assertTrue(repository.allTransactions.first().isEmpty())
+        assertEquals(1000.0, balance(wallet), 0.0)
+        assertNull(database.goalDao().getGoalById(goalId))
+    }
+
+    @Test
+    fun undoIsRefusedWhenTheLinkedCardIsGone() = runBlocking {
+        val wallet = repository.insertAccount(Account(name = "Wallet", kind = "Cash", balance = 1000.0))
+        val cardId = repository.insertDebt(
+            Debt(name = "BPI Card", kind = "Credit Card", originalAmount = 50000.0, remainingAmount = 0.0, tracksPurchases = true)
+        )
+        repository.recordCardPurchase(cardId, 800.0, "Food")
+        repository.recordDebtPayment(cardId, 300.0, wallet)
+        val payment = repository.allTransactions.first().single { it.debtId == cardId && it.type == "TRANSFER" }
+        val deleted = repository.deleteTransaction(payment)!!
+        val walletAfterDelete = balance(wallet)
+        val owedAfterDelete = owed(cardId)
+        repository.deleteDebt(database.debtDao().getDebtById(cardId)!!)
+
+        assertFalse(repository.restoreDeletedTransaction(deleted))
+        assertEquals(walletAfterDelete, balance(wallet), 0.0)
+        assertNull(database.debtDao().getDebtById(cardId))
+        assertEquals(1, repository.allTransactions.first().size)
+        assertEquals(owedAfterDelete, 800.0, 0.0)
+    }
+
+    @Test
+    fun undoIsRefusedWhenTheLinkedInvestmentIsGone() = runBlocking {
+        val wallet = repository.insertAccount(Account(name = "Wallet", kind = "Cash", balance = 10000.0))
+        val fundId = repository.insertInvestment(
+            Investment(name = "Index Fund", kind = "Stocks", currentValue = 0.0)
+        )
+        repository.buyInvestment(fundId, 500.0, wallet)
+        val buy = repository.allTransactions.first().single()
+        val deleted = repository.deleteTransaction(buy)!!
+        assertEquals(10000.0, balance(wallet), 0.0)
+        repository.deleteInvestment(database.investmentDao().getInvestmentById(fundId)!!)
+
+        assertFalse(repository.restoreDeletedTransaction(deleted))
+        assertTrue(repository.allTransactions.first().isEmpty())
+        assertEquals(10000.0, balance(wallet), 0.0)
+        assertNull(database.investmentDao().getInvestmentById(fundId))
+    }
+
+    @Test
+    fun undoClearsARecurringIdWhoseScheduleWasDeleted() = runBlocking {
+        val wallet = repository.insertAccount(Account(name = "Wallet", kind = "Cash", balance = 1000.0))
+        val today = LocalDate.of(2026, 1, 1).toEpochDay()
+        val ruleId = repository.insertRecurringRule(
+            RecurringRule(
+                type = "EXPENSE",
+                category = "Transport",
+                amount = 40.0,
+                accountId = wallet,
+                frequency = RecurringRule.DAILY,
+                anchorDay = 1,
+                startDay = today,
+                nextDueDay = today
+            )
+        )
+        assertEquals(1, repository.postDueRecurring(today = today).made)
+        val entry = repository.allTransactions.first().single()
+        assertEquals(ruleId, entry.recurringId)
+        val deleted = repository.deleteTransaction(entry)!!
+        assertEquals(1000.0, balance(wallet), 0.0)
+        repository.deleteRecurringRule(database.recurringDao().getRuleById(ruleId)!!)
+
+        assertTrue(repository.restoreDeletedTransaction(deleted))
+        val restored = repository.allTransactions.first().single()
+        assertEquals(deleted.id, restored.id)
+        assertNull(restored.recurringId)
+        assertEquals(960.0, balance(wallet), 0.0)
     }
 
     @Test

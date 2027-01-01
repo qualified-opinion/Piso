@@ -296,7 +296,8 @@ fun PisoApp(
             settingsViewModel.ledgerReplacedEvent,
             appViewModel.ledgerReplacedEvent
         ).collect {
-            snackbarHostState.currentSnackbarData?.dismiss()
+            val current = snackbarHostState.currentSnackbarData
+            if (current?.visuals?.actionLabel == "Undo") current.dismiss()
         }
     }
 

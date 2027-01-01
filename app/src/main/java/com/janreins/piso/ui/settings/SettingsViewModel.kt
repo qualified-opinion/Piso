@@ -392,9 +392,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 } catch (e: Exception) {
                     false
                 }
+                if (success) _ledgerReplacedEvent.emit(Unit)
                 showMessage(if (success) "Undo ${confirmed.action} complete. Previous data restored."
                     else "Couldn't undo ${confirmed.action}. Your current data was kept.")
-                if (success) _ledgerReplacedEvent.emit(Unit)
                 refreshUndoRestore()
             } finally {
                 restoreInProgress = false
