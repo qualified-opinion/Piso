@@ -20,6 +20,7 @@ import com.janreins.piso.data.models.amountOwed
 import com.janreins.piso.data.models.isCardPurchase
 import com.janreins.piso.data.models.isInvestmentBuy
 import com.janreins.piso.data.models.isInvestmentSale
+import com.janreins.piso.data.models.isOneSidedTransfer
 import com.janreins.piso.data.models.isTargetReached
 import com.janreins.piso.data.models.savedAmount
 import com.janreins.piso.data.models.shownValue
@@ -300,6 +301,16 @@ class FinanceRepository(
             // Editing it must not start charging a real account.
             if (stored.type == "EXPENSE" && stored.accountId == null) {
                 normalized = normalized.copy(type = "EXPENSE", accountId = null, transferToId = null)
+            }
+            // A buy, sale or card payment left with only one account after that investment
+            // or card was deleted must stay one-sided. Filling the missing side would move
+            // the amount into or out of a different account.
+            if (stored.isOneSidedTransfer) {
+                normalized = normalized.copy(
+                    type = "TRANSFER",
+                    accountId = stored.accountId,
+                    transferToId = stored.transferToId
+                )
             }
             applyTransactionBalance(normalized)
             transactionDao.updateTransaction(normalized)
