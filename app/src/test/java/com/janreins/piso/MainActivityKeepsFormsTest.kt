@@ -3,16 +3,20 @@ package com.janreins.piso
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import com.janreins.piso.data.local.AppDatabase
 import com.janreins.piso.data.local.UserProfileManager
+import com.janreins.piso.data.models.Budget
 import com.janreins.piso.data.models.Debt
 import com.janreins.piso.data.repository.FinanceRepository
+import com.janreins.piso.util.DateUtil
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -180,6 +184,33 @@ class MainActivityKeepsFormsTest {
         compose.waitForIdle()
 
         compose.onNodeWithTag("budget_limit_input").assertTextContains("4500")
+    }
+
+    @Test
+    fun editingAPastMonthBudgetSurvivesRecreation() {
+        val previousMonth = DateUtil.shiftMonthKey(DateUtil.getCurrentMonthKey(), -1)
+        runBlocking {
+            FinanceRepository(AppDatabase.getDatabase(ApplicationProvider.getApplicationContext()))
+                .insertBudget(
+                    Budget(
+                        category = "Food",
+                        limitAmount = 1234.0,
+                        monthKey = previousMonth
+                    )
+                )
+        }
+        openMore("more_budgets_button")
+        compose.onNodeWithTag("budget_prev_month_button").performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasText("Food")).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Food").performClick()
+        compose.onNodeWithTag("budget_limit_input").performTextReplacement("1500")
+
+        compose.activityRule.scenario.recreate()
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("budget_limit_input").assertTextContains("1500")
     }
 
     @Test

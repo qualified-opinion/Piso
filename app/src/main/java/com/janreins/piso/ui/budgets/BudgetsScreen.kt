@@ -100,8 +100,8 @@ fun BudgetsScreen(
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
     var budgetToEditId by rememberSaveable { mutableStateOf<Long?>(null) }
     var budgetToDelete by remember { mutableStateOf<Budget?>(null) }
-    val budgetToEdit = remember(budgetToEditId, currentBudgets) {
-        budgetToEditId?.let { id -> currentBudgets.firstOrNull { it.id == id } }
+    val budgetToEdit = remember(budgetToEditId, budgets) {
+        budgetToEditId?.let { id -> budgets.firstOrNull { it.id == id } }
     }
 
     val totalBudgetLimit = remember(currentBudgets) { currentBudgets.sumOf { it.limitAmount } }
@@ -421,7 +421,7 @@ fun BudgetsScreen(
         BudgetDialog(
             initialBudget = currentBudget,
             monthKey = currentBudget.monthKey,
-            existingCategories = currentBudgets.map { it.category },
+            existingCategories = budgets.filter { it.monthKey == currentBudget.monthKey }.map { it.category },
             categories = categories,
             onDismiss = { budgetToEditId = null },
             onSave = { updatedBudget ->

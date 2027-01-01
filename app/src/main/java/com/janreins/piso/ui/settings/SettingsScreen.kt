@@ -951,8 +951,8 @@ fun SettingsScreen(
         var showWeakWarning by remember { mutableStateOf(false) }
         var lockoutSecondsRemaining by remember { mutableIntStateOf(viewModel.getLockoutRemainingSeconds()) }
 
-        LaunchedEffect(lockoutSecondsRemaining) {
-            if (lockoutSecondsRemaining > 0) {
+        LaunchedEffect(lockoutSecondsRemaining > 0) {
+            while (lockoutSecondsRemaining > 0) {
                 delay(1000L)
                 lockoutSecondsRemaining = viewModel.getLockoutRemainingSeconds()
                 if (lockoutSecondsRemaining == 0) {
@@ -1176,8 +1176,8 @@ fun SettingsScreen(
         var isPinError by remember { mutableStateOf(false) }
         var lockoutSecondsRemaining by remember { mutableIntStateOf(viewModel.getLockoutRemainingSeconds()) }
 
-        LaunchedEffect(lockoutSecondsRemaining) {
-            if (lockoutSecondsRemaining > 0) {
+        LaunchedEffect(lockoutSecondsRemaining > 0) {
+            while (lockoutSecondsRemaining > 0) {
                 delay(1000L)
                 lockoutSecondsRemaining = viewModel.getLockoutRemainingSeconds()
                 if (lockoutSecondsRemaining == 0) {

@@ -1,7 +1,7 @@
 package com.janreins.piso
 
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -16,6 +16,7 @@ import com.janreins.piso.data.models.BackupData
 import com.janreins.piso.ui.settings.pinLockoutWaitMessage
 import com.janreins.piso.util.BackupCrypto
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -60,12 +61,10 @@ class PinLockoutDialogsTest {
         openSettings()
         compose.onNodeWithTag("change_pin_button").performClick()
 
-        val remaining = manager.getLockoutRemainingSeconds()
         compose.onNodeWithTag("change_pin_lockout_wait").assertIsDisplayed()
-        compose.onNodeWithTag("change_pin_lockout_wait")
-            .assertTextContains(pinLockoutWaitMessage(remaining), substring = true)
+        compose.onNodeWithText("Too many tries. Wait", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag("pin_key_1").assertIsNotEnabled()
         compose.onNodeWithText("Incorrect current PIN.").assertDoesNotExist()
-        compose.onNodeWithText("Wait", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -74,12 +73,15 @@ class PinLockoutDialogsTest {
         openSettings()
         compose.onNodeWithTag("remove_pin_button").performClick()
 
-        val remaining = manager.getLockoutRemainingSeconds()
         compose.onNodeWithTag("remove_pin_lockout_wait").assertIsDisplayed()
-        compose.onNodeWithTag("remove_pin_lockout_wait")
-            .assertTextContains(pinLockoutWaitMessage(remaining), substring = true)
+        compose.onNodeWithText("Too many tries. Wait", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag("pin_key_1").assertIsNotEnabled()
         compose.onNodeWithText("Incorrect PIN.").assertDoesNotExist()
-        compose.onNodeWithText("Wait", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun pinLockoutWaitMessageUsesSingularSecondForOne() {
+        assertEquals("Too many tries. Wait 1 second.", pinLockoutWaitMessage(1))
     }
 
     @Test
